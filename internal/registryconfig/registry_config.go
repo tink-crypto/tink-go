@@ -36,14 +36,17 @@ func (c *RegistryConfig) LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token
 	if err == nil {
 		return p, nil
 	}
-	// Fallback to legacy primitive.
-	ps, err := protoserialization.SerializeKey(key)
-	if err != nil {
-		return nil, err
-	}
-	legacyPrimitive, err := registry.PrimitiveFromKeyData(ps.KeyData())
+	legacyPrimitive, err := rawLegacyKeyManagerPrimitive(key)
 	if err != nil {
 		return nil, err
 	}
 	return legacyprimitive.New(legacyPrimitive), nil
+}
+
+func rawLegacyKeyManagerPrimitive(k key.Key) (any, error) {
+	ps, err := protoserialization.SerializeKey(k)
+	if err != nil {
+		return nil, err
+	}
+	return registry.PrimitiveFromKeyData(ps.KeyData())
 }

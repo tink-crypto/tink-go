@@ -15,14 +15,18 @@
 package registryconfig_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
+	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/internal/registryconfig/legacyprimitive"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/tink"
+	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
 func mustCreateTestKeysetHandle(t *testing.T) *keyset.Handle {
@@ -46,6 +50,32 @@ func mustCreateTestKeysetHandle(t *testing.T) *keyset.Handle {
 	return handle
 }
 
+func mustCreateLegacyKey(t *testing.T) key.Key {
+	t.Helper()
+	handle, err := keyset.NewHandle(keytest.TinkLegacyKeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(keytest.TinkLegacyKeyTemplate()) err = %v, want nil", err)
+	}
+	entry, err := handle.Primary()
+	if err != nil {
+		t.Fatalf("handle.Primary() err = %v, want nil", err)
+	}
+	return entry.Key()
+}
+
+func mustCreateFallbackProtoKey(t *testing.T, keyData *tinkpb.KeyData) key.Key {
+	t.Helper()
+	ks, err := protoserialization.NewKeySerialization(keyData, tinkpb.OutputPrefixType_TINK, 123)
+	if err != nil {
+		t.Fatalf("protoserialization.NewKeySerialization() err = %v, want nil", err)
+	}
+	k, err := protoserialization.NewFallbackProtoKey(ks)
+	if err != nil {
+		t.Fatalf("protoserialization.NewFallbackProtoKey() err = %v, want nil", err)
+	}
+	return k
+}
+
 func TestLegacyPrimitiveFromKey(t *testing.T) {
 	keyset := mustCreateTestKeysetHandle(t)
 	entry, err := keyset.Entry(0)
@@ -63,6 +93,38 @@ func TestLegacyPrimitiveFromKey(t *testing.T) {
 	}
 }
 
+func TestLegacyPrimitiveFromKey_LegacyKeyManager(t *testing.T) {
+	legacyKey := mustCreateLegacyKey(t)
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	p, err := registryConfig.LegacyPrimitiveFromKey(legacyKey, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey() err = %v, want nil", err)
+	}
+	lp, ok := p.(legacyprimitive.LegacyPrimitive)
+	if !ok {
+		t.Fatalf("p is of type %T, want legacyprimitive.LegacyPrimitive", p)
+	}
+	a, ok := lp.Primitive().(tink.AEAD)
+	if !ok {
+		t.Fatalf("lp.Primitive() is of type %T, want tink.AEAD", lp.Primitive())
+	}
+
+	plaintext := []byte("plaintext")
+	associatedData := []byte("associatedData")
+	ciphertext, err := a.Encrypt(plaintext, associatedData)
+	if err != nil {
+		t.Fatalf("a.Encrypt(%q, %q) err = %v, want nil", plaintext, associatedData, err)
+	}
+	got, err := a.Decrypt(ciphertext, associatedData)
+	if err != nil {
+		t.Fatalf("a.Decrypt(%x, %q) err = %v, want nil", ciphertext, associatedData, err)
+	}
+	if !bytes.Equal(got, plaintext) {
+		t.Errorf("a.Decrypt(%x, %q) = %q, want %q", ciphertext, associatedData, got, plaintext)
+	}
+}
+
 func TestLegacyPrimitiveFromKeyErrors(t *testing.T) {
 	registryConfig := &registryconfig.RegistryConfig{}
 	testCases := []struct {
@@ -75,6 +137,22 @@ func TestLegacyPrimitiveFromKeyErrors(t *testing.T) {
 		},
 		{
 			name: "nil key",
+		},
+		{
+			name: "unregistered_legacy_key_manager",
+			key: mustCreateFallbackProtoKey(t, &tinkpb.KeyData{
+				TypeUrl:         "type.googleapis.com/google.crypto.tink.UnregisteredKey",
+				Value:           []byte("key"),
+				KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+			}),
+		},
+		{
+			name: "invalid_serialized_legacy_key",
+			key: mustCreateFallbackProtoKey(t, &tinkpb.KeyData{
+				TypeUrl:         keytest.LegacyKeyTypeURL,
+				Value:           []byte("invalid"),
+				KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+			}),
 		},
 	}
 	for _, tc := range testCases {
