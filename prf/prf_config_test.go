@@ -216,13 +216,13 @@ func TestRegisterPrimitiveConstructorPrimitivesFromGlobalRegistry(t *testing.T) 
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			primitive, err := primitiveregistry.Primitive(tc.key)
+			primitive, err := primitiveregistry.LegacyPrimitiveFromKey(tc.key)
 			if err != nil {
-				t.Fatalf("primitiveregistry.Primitive(%T) err = %v, want nil", tc.key, err)
+				t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%T) err = %v, want nil", tc.key, err)
 			}
 			p, ok := primitive.(prf.PRF)
 			if !ok {
-				t.Fatalf("primitiveregistry.Primitive(%T) returned type %T, want prf.PRF", tc.key, primitive)
+				t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%T) returned type %T, want prf.PRF", tc.key, primitive)
 			}
 			got, err := p.ComputePRF(tc.data, uint32(len(tc.want)))
 			if err != nil {

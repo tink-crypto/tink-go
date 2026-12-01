@@ -44,7 +44,7 @@ func BenchmarkPrimitive(b *testing.B) {
 		b.ResetTimer()
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			if _, err := primitiveregistry.Primitive(aesGCMKey); err != nil {
+			if _, err := primitiveregistry.LegacyPrimitiveFromKey(aesGCMKey); err != nil {
 				b.Fatalf("%v", err)
 			}
 		}

@@ -101,16 +101,16 @@ func TestRegisterLegacyPrimitiveConstructorAndPrimitive_Success(t *testing.T) {
 	}
 	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*testKey]()
 	k := &testKey{params: &testParameters{hasIDRequirement: true}, id: 123}
-	p, err := primitiveregistry.Primitive(k)
+	p, err := primitiveregistry.LegacyPrimitiveFromKey(k)
 	if err != nil {
-		t.Fatalf("primitiveregistry.Primitive() err = %v, want nil", err)
+		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey() err = %v, want nil", err)
 	}
 	testP, ok := p.(*testPrimitive)
 	if !ok {
 		t.Fatalf("primitive is not of type *testPrimitive")
 	}
 	if !cmp.Equal(testP, &testPrimitive{ID: 123}) {
-		t.Errorf("primitiveregistry.Primitive() = %v, want %v", testP, &testPrimitive{ID: 123})
+		t.Errorf("primitiveregistry.LegacyPrimitiveFromKey() = %v, want %v", testP, &testPrimitive{ID: 123})
 	}
 }
 
@@ -152,8 +152,8 @@ func TestPrimitive_Fails(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := primitiveregistry.Primitive(tc.key); err == nil {
-				t.Fatalf("primitiveregistry.Primitive() err = nil, want error")
+			if _, err := primitiveregistry.LegacyPrimitiveFromKey(tc.key); err == nil {
+				t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey() err = nil, want error")
 			}
 		})
 	}
@@ -164,11 +164,11 @@ func TestUnregisterRemovesConstructor(t *testing.T) {
 		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
 	}
 	k := &testKey{params: &testParameters{hasIDRequirement: true}, id: 123}
-	if _, err := primitiveregistry.Primitive(k); err != nil {
-		t.Fatalf("primitiveregistry.Primitive() err = %v, want nil", err)
+	if _, err := primitiveregistry.LegacyPrimitiveFromKey(k); err != nil {
+		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey() err = %v, want nil", err)
 	}
 	primitiveregistry.UnregisterLegacyPrimitiveConstructor[*testKey]()
-	if _, err := primitiveregistry.Primitive(k); err == nil {
-		t.Fatalf("primitiveregistry.Primitive() err = nil, want error")
+	if _, err := primitiveregistry.LegacyPrimitiveFromKey(k); err == nil {
+		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey() err = nil, want error")
 	}
 }

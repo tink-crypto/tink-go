@@ -79,13 +79,13 @@ func mustCreateKey(t *testing.T, variant keytest.Variant, keyID uint32, keyBytes
 
 func mustCreateAEAD(t *testing.T, k *keytest.Key) tink.AEAD {
 	t.Helper()
-	p, err := primitiveregistry.Primitive(k)
+	p, err := primitiveregistry.LegacyPrimitiveFromKey(k)
 	if err != nil {
-		t.Fatalf("primitiveregistry.Primitive(%v) err = %v, want nil", k, err)
+		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%v) err = %v, want nil", k, err)
 	}
 	a, ok := p.(tink.AEAD)
 	if !ok {
-		t.Fatalf("primitiveregistry.Primitive(%v) = %T, want tink.AEAD", k, p)
+		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%v) = %T, want tink.AEAD", k, p)
 	}
 	return a
 }
@@ -258,8 +258,8 @@ func TestPrimitiveConstructorFailsWithWrongKeyType(t *testing.T) {
 	if _, err := c.LegacyPrimitiveFromKey(&stubKey{}, internalapi.Token{}); err == nil {
 		t.Errorf("c.LegacyPrimitiveFromKey(&stubKey{}) err = nil, want error")
 	}
-	if _, err := primitiveregistry.Primitive(&stubKey{}); err == nil {
-		t.Errorf("primitiveregistry.Primitive(&stubKey{}) err = nil, want error")
+	if _, err := primitiveregistry.LegacyPrimitiveFromKey(&stubKey{}); err == nil {
+		t.Errorf("primitiveregistry.LegacyPrimitiveFromKey(&stubKey{}) err = nil, want error")
 	}
 }
 

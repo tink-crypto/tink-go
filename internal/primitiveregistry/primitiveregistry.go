@@ -48,8 +48,8 @@ func UnregisterLegacyPrimitiveConstructor[K key.Key]() {
 	primitiveConstructors.Delete(reflect.TypeFor[K]())
 }
 
-// Primitive constructs a primitive from a given [key.Key].
-func Primitive(key key.Key) (any, error) {
+// LegacyPrimitiveFromKey constructs a primitive from a given [key.Key].
+func LegacyPrimitiveFromKey(key key.Key) (any, error) {
 	if key == nil {
 		return nil, fmt.Errorf("key is nil")
 	}

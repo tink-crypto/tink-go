@@ -32,7 +32,7 @@ type RegistryConfig struct{}
 
 // LegacyPrimitiveFromKey constructs a primitive from a [key.Key] using the registry.
 func (c *RegistryConfig) LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token) (any, error) {
-	p, err := primitiveregistry.Primitive(key)
+	p, err := primitiveregistry.LegacyPrimitiveFromKey(key)
 	if err == nil {
 		return p, nil
 	}
