@@ -24,10 +24,16 @@ import (
 	"github.com/tink-crypto/tink-go/v2/key"
 )
 
+type index struct {
+	keyType       reflect.Type
+	primitiveType reflect.Type
+}
+
 // Config keeps a collection of functions that create a primitive from
 // [key.Key].
 type Config struct {
-	primitiveConstructors map[reflect.Type]func(key key.Key) (any, error)
+	legacyPrimitiveConstructors map[reflect.Type]func(key key.Key) (any, error)
+	primitiveConstructors       map[index]func(key key.Key) (any, error)
 }
 
 // LegacyPrimitiveFromKey creates a primitive from the given [key.Key]. Returns an
@@ -36,9 +42,23 @@ type Config struct {
 // This implements [keyset.PrimitivesConfig].
 func (c *Config) LegacyPrimitiveFromKey(k key.Key, _ internalapi.Token) (any, error) {
 	keyType := reflect.TypeOf(k)
-	creator, ok := c.primitiveConstructors[keyType]
+	creator, ok := c.legacyPrimitiveConstructors[keyType]
 	if !ok {
 		return nil, fmt.Errorf("LegacyPrimitiveFromKey: no primitive creator from key %v registered", keyType)
+	}
+	return creator(k)
+}
+
+// PrimitiveFromKey creates a primitive of type primitiveType from the given
+// [key.Key]. Returns an error if there is no primitiveConstructor registered
+// for the given (key, primitiveType) pair.
+//
+// This implements [keyset.PrimitivesConfig].
+func (c *Config) PrimitiveFromKey(k key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error) {
+	keyType := reflect.TypeOf(k)
+	creator, ok := c.primitiveConstructors[index{keyType: keyType, primitiveType: primitiveType}]
+	if !ok {
+		return nil, fmt.Errorf("PrimitiveFromKey: no primitive creator from key %v to %v registered", keyType, primitiveType)
 	}
 	return creator(k)
 }
@@ -57,17 +77,38 @@ type Builder struct {
 // constructors are of type [Func] and they are never considered equal in Go
 // unless they are nil).
 func (b *Builder) RegisterLegacyPrimitiveConstructor(keyType reflect.Type, constructor func(key key.Key) (any, error), _ internalapi.Token) error {
-	if _, ok := b.config.primitiveConstructors[keyType]; ok {
+	if _, ok := b.config.legacyPrimitiveConstructors[keyType]; ok {
 		return fmt.Errorf("RegisterLegacyPrimitiveConstructor: attempt to register a different primitive constructor for the same key type %v", keyType)
 	}
-	b.config.primitiveConstructors[keyType] = constructor
+	b.config.legacyPrimitiveConstructors[keyType] = constructor
+	return nil
+}
+
+// RegisterPrimitiveConstructor registers a primitiveConstructor for the
+// (keyType, primitiveType) pair. Not thread-safe.
+//
+// Returns an error if a primitiveConstructor for the (keyType, primitiveType)
+// pair is already registered (no matter whether it's the same object or
+// different, since constructors are of type [Func] and they are never
+// considered equal in Go unless they are nil). Also returns an error if any of
+// keyType, primitiveType or constructor is nil.
+func (b *Builder) RegisterPrimitiveConstructor(keyType, primitiveType reflect.Type, constructor func(key key.Key) (any, error), _ internalapi.Token) error {
+	if keyType == nil || primitiveType == nil || constructor == nil {
+		return fmt.Errorf("RegisterPrimitiveConstructor: keyType, primitiveType and constructor must be non-nil")
+	}
+	idx := index{keyType: keyType, primitiveType: primitiveType}
+	if _, ok := b.config.primitiveConstructors[idx]; ok {
+		return fmt.Errorf("RegisterPrimitiveConstructor: attempt to register a different primitive constructor for the same (key, primitive) pair (%v, %v)", keyType, primitiveType)
+	}
+	b.config.primitiveConstructors[idx] = constructor
 	return nil
 }
 
 // Build creates a [Config] from the [Builder].
 func (b *Builder) Build() Config {
 	c := Config{
-		primitiveConstructors: maps.Clone(b.config.primitiveConstructors),
+		legacyPrimitiveConstructors: maps.Clone(b.config.legacyPrimitiveConstructors),
+		primitiveConstructors:       maps.Clone(b.config.primitiveConstructors),
 	}
 	return c
 }
@@ -76,7 +117,8 @@ func (b *Builder) Build() Config {
 func NewBuilder() *Builder {
 	return &Builder{
 		config: Config{
-			primitiveConstructors: map[reflect.Type]func(key key.Key) (any, error){},
+			legacyPrimitiveConstructors: map[reflect.Type]func(key key.Key) (any, error){},
+			primitiveConstructors:       map[index]func(key key.Key) (any, error){},
 		},
 	}
 }
