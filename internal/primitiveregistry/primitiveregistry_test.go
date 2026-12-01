@@ -15,6 +15,7 @@
 package primitiveregistry_test
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -324,36 +325,65 @@ func TestPrimitiveFromKey_Fails(t *testing.T) {
 
 	k := &testKey{params: &testParameters{hasIDRequirement: true}, id: 123}
 	for _, tc := range []struct {
-		name          string
-		key           key.Key
-		primitiveType reflect.Type
+		name              string
+		key               key.Key
+		primitiveType     reflect.Type
+		wantNoConstructor bool
 	}{
 		{
-			name:          "unregistered_key_type",
-			key:           &anotherTestKey{},
-			primitiveType: reflect.TypeFor[*testPrimitive](),
+			name:              "unregistered_key_type",
+			key:               &anotherTestKey{},
+			primitiveType:     reflect.TypeFor[*testPrimitive](),
+			wantNoConstructor: true,
 		},
 		{
-			name:          "unregistered_primitive_type",
-			key:           k,
-			primitiveType: reflect.TypeFor[*anotherTestPrimitive](),
+			name:              "unregistered_primitive_type",
+			key:               k,
+			primitiveType:     reflect.TypeFor[*anotherTestPrimitive](),
+			wantNoConstructor: true,
 		},
 		{
-			name:          "nil_key",
-			key:           nil,
-			primitiveType: reflect.TypeFor[*testPrimitive](),
+			name:              "nil_key",
+			key:               nil,
+			primitiveType:     reflect.TypeFor[*testPrimitive](),
+			wantNoConstructor: false,
 		},
 		{
-			name:          "nil_primitive_type",
-			key:           k,
-			primitiveType: nil,
+			name:              "nil_primitive_type",
+			key:               k,
+			primitiveType:     nil,
+			wantNoConstructor: false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got, err := primitiveregistry.PrimitiveFromKey(tc.key, tc.primitiveType); err == nil {
-				t.Errorf("primitiveregistry.PrimitiveFromKey(%v, %v) = %v, nil; want error", tc.key, tc.primitiveType, got)
+			got, err := primitiveregistry.PrimitiveFromKey(tc.key, tc.primitiveType)
+			if err == nil {
+				t.Fatalf("primitiveregistry.PrimitiveFromKey(%v, %v) = %v, nil; want error", tc.key, tc.primitiveType, got)
+			}
+			if gotNoConstructor := errors.Is(err, primitiveregistry.ErrNoPrimitiveConstructor); gotNoConstructor != tc.wantNoConstructor {
+				t.Errorf("errors.Is(err, ErrNoPrimitiveConstructor) = %v, want %v (err = %v)", gotNoConstructor, tc.wantNoConstructor, err)
 			}
 		})
+	}
+}
+
+func TestPrimitiveFromKey_ConstructorErrorIsNotErrNoPrimitiveConstructor(t *testing.T) {
+	t.Cleanup(primitiveregistry.UnregisterPrimitiveConstructor[*testKey, *testPrimitive])
+	ctorErr := errors.New("constructor failure")
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*testKey, *testPrimitive](func(k key.Key) (any, error) {
+		return nil, ctorErr
+	}); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*testKey, *testPrimitive]() err = %v, want nil", err)
+	}
+
+	k := &testKey{params: &testParameters{hasIDRequirement: true}, id: 123}
+	primitiveType := reflect.TypeFor[*testPrimitive]()
+	got, err := primitiveregistry.PrimitiveFromKey(k, primitiveType)
+	if !errors.Is(err, ctorErr) {
+		t.Errorf("primitiveregistry.PrimitiveFromKey(%v, %v) = (%v, %v), want error %v", k, primitiveType, got, err, ctorErr)
+	}
+	if errors.Is(err, primitiveregistry.ErrNoPrimitiveConstructor) {
+		t.Errorf("errors.Is(%v, ErrNoPrimitiveConstructor) = true, want false", err)
 	}
 }
 

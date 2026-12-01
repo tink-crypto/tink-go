@@ -16,12 +16,17 @@
 package primitiveregistry
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/internal/syncmap"
 	"github.com/tink-crypto/tink-go/v2/key"
 )
+
+// ErrNoPrimitiveConstructor is returned by [PrimitiveFromKey] when no
+// constructor is registered for the given (key type, primitive type) pair.
+var ErrNoPrimitiveConstructor = errors.New("no primitive constructor registered")
 
 type index struct {
 	keyType       reflect.Type
@@ -97,8 +102,10 @@ func UnregisterPrimitiveConstructor[K key.Key, P any]() {
 // PrimitiveFromKey constructs a primitive of type primitiveType from a given
 // [key.Key].
 //
-// Unlike [LegacyPrimitiveFromKey], it never consults constructors registered
-// with [RegisterLegacyPrimitiveConstructor].
+// Returns an error wrapping [ErrNoPrimitiveConstructor] (checkable via
+// [errors.Is]) if no constructor is registered for the (key, primitiveType)
+// pair. Unlike [LegacyPrimitiveFromKey], it never consults constructors
+// registered with [RegisterLegacyPrimitiveConstructor].
 func PrimitiveFromKey(key key.Key, primitiveType reflect.Type) (any, error) {
 	if key == nil {
 		return nil, fmt.Errorf("key is nil")
@@ -112,7 +119,7 @@ func PrimitiveFromKey(key key.Key, primitiveType reflect.Type) (any, error) {
 	}
 	constructor, found := primitiveConstructors.Load(idx)
 	if !found {
-		return nil, fmt.Errorf("no constructor found for key %T and primitive %v", key, primitiveType)
+		return nil, fmt.Errorf("%w for key %T and primitive %v", ErrNoPrimitiveConstructor, key, primitiveType)
 	}
 	return constructor(key)
 }
