@@ -476,3 +476,148 @@ func TestOutputPrefix_DoesNotHaveOutputPrefix(t *testing.T) {
 		t.Errorf("OutputPrefix() err = nil, want error")
 	}
 }
+
+func TestPrimitiveFromKey_Full(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[string](), func(key key.Key) (any, error) {
+		return "string_primitive", nil
+	}, internalapi.Token{}); err != nil {
+		t.Fatalf("cb.RegisterPrimitiveConstructor(string) err = %v, want nil", err)
+	}
+	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[int](), func(key key.Key) (any, error) {
+		return 42, nil
+	}, internalapi.Token{}); err != nil {
+		t.Fatalf("cb.RegisterPrimitiveConstructor(int) err = %v, want nil", err)
+	}
+	c := cb.Build()
+	k := mustCreateKey(t, keytest.VariantTink, 1)
+
+	gotStr, isLegacy, err := factoryutil.PrimitiveFromKey[string](k, &c)
+	if err != nil {
+		t.Fatalf("PrimitiveFromKey[string]() err = %v, want nil", err)
+	}
+	if gotStr != "string_primitive" || isLegacy {
+		t.Errorf("PrimitiveFromKey[string]() = (%q, %v), want (%q, false)", gotStr, isLegacy, "string_primitive")
+	}
+
+	gotInt, isLegacy, err := factoryutil.PrimitiveFromKey[int](k, &c)
+	if err != nil {
+		t.Fatalf("PrimitiveFromKey[int]() err = %v, want nil", err)
+	}
+	if gotInt != 42 || isLegacy {
+		t.Errorf("PrimitiveFromKey[int]() = (%d, %v), want (42, false)", gotInt, isLegacy)
+	}
+}
+
+func TestPrimitiveFromKey_WrongType(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[string](), func(key key.Key) (any, error) {
+		return "primitive", nil
+	}, internalapi.Token{}); err != nil {
+		t.Fatalf("cb.RegisterPrimitiveConstructor(string) err = %v, want nil", err)
+	}
+	// Constructor registered for tink.AEAD that returns the wrong concrete type.
+	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[tink.AEAD](), func(key key.Key) (any, error) {
+		return "not_an_aead", nil
+	}, internalapi.Token{}); err != nil {
+		t.Fatalf("cb.RegisterPrimitiveConstructor(tink.AEAD) err = %v, want nil", err)
+	}
+	c := cb.Build()
+	k := mustCreateKey(t, keytest.VariantTink, 1)
+
+	// Unregistered primitive type int fails in Config.PrimitiveFromKey.
+	_, isLegacy, err := factoryutil.PrimitiveFromKey[int](k, &c)
+	if err == nil {
+		t.Fatalf("PrimitiveFromKey[int]() err = nil, want error")
+	}
+	if isLegacy {
+		t.Errorf("PrimitiveFromKey[int]() isLegacy = true, want false")
+	}
+
+	// Registered primitive type tink.AEAD whose constructor returns string fails type check.
+	_, isLegacy, err = factoryutil.PrimitiveFromKey[tink.AEAD](k, &c)
+	if err == nil {
+		t.Fatalf("PrimitiveFromKey[tink.AEAD]() err = nil, want error")
+	}
+	if wantStr := "factoryutil: primitive is not a tink.AEAD"; err.Error() != wantStr {
+		t.Errorf("PrimitiveFromKey[tink.AEAD]() err = %q, want %q", err.Error(), wantStr)
+	}
+	if isLegacy {
+		t.Errorf("PrimitiveFromKey[tink.AEAD]() isLegacy = true, want false")
+	}
+}
+
+func TestPrimitiveFromKey_NilKeyOrConfigFails(t *testing.T) {
+	c := &registryconfig.RegistryConfig{}
+	k := mustCreateLegacyKey(t)
+	for _, tc := range []struct {
+		name   string
+		key    key.Key
+		config keyset.PrimitivesConfig
+	}{
+		{name: "nil_key", key: nil, config: c},
+		{name: "nil_config", key: k, config: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, _, err := factoryutil.PrimitiveFromKey[tink.AEAD](tc.key, tc.config); err == nil {
+				t.Errorf("factoryutil.PrimitiveFromKey[tink.AEAD](%v, %v) err = nil, want error", tc.key, tc.config)
+			}
+		})
+	}
+}
+
+func TestPrimitiveFromKey_Legacy(t *testing.T) {
+	// RegistryConfig is the only config that can create legacy primitives.
+	c := registryconfig.RegistryConfig{}
+
+	// Legacy keys have no primitive constructor, which forces the legacy path.
+	k := mustCreateLegacyKey(t)
+	a, isLegacy, err := factoryutil.PrimitiveFromKey[tink.AEAD](k, &c)
+	if err != nil {
+		t.Fatalf("PrimitiveFromKey[tink.AEAD]() err = %v, want nil", err)
+	}
+	if !isLegacy {
+		t.Errorf("PrimitiveFromKey[tink.AEAD]() isLegacy = false, want true")
+	}
+
+	plaintext := []byte("plaintext")
+	associatedData := []byte("associatedData")
+	ciphertext, err := a.Encrypt(plaintext, associatedData)
+	if err != nil {
+		t.Fatalf("Encrypt() err = %v, want nil", err)
+	}
+	got, err := a.Decrypt(ciphertext, associatedData)
+	if err != nil {
+		t.Fatalf("Decrypt() err = %v, want nil", err)
+	}
+	if !bytes.Equal(got, plaintext) {
+		t.Errorf("Decrypt() = %q, want %q", got, plaintext)
+	}
+}
+
+func TestPrimitiveFromKey_LegacyWrongType(t *testing.T) {
+	c := registryconfig.RegistryConfig{}
+	k := mustCreateLegacyKey(t)
+
+	_, isLegacy, err := factoryutil.PrimitiveFromKey[int](k, &c)
+	if err == nil {
+		t.Fatalf("PrimitiveFromKey[int]() err = nil, want error")
+	}
+	if wantStr := "int"; !strings.HasSuffix(err.Error(), wantStr) {
+		t.Errorf("PrimitiveFromKey[int]() err = %q, want suffix %q", err.Error(), wantStr)
+	}
+	if isLegacy {
+		t.Errorf("PrimitiveFromKey[int]() isLegacy = true, want false")
+	}
+
+	_, isLegacy, err = factoryutil.PrimitiveFromKey[tink.MAC](k, &c)
+	if err == nil {
+		t.Fatalf("PrimitiveFromKey[tink.MAC]() err = nil, want error")
+	}
+	if wantStr := "tink.MAC"; !strings.HasSuffix(err.Error(), wantStr) {
+		t.Errorf("PrimitiveFromKey[tink.MAC]() err = %q, want suffix %q", err.Error(), wantStr)
+	}
+	if isLegacy {
+		t.Errorf("PrimitiveFromKey[tink.MAC]() isLegacy = true, want false")
+	}
+}

@@ -150,6 +150,21 @@ func LegacyPrimitiveFromKey[T any](k key.Key, config keyset.PrimitivesConfig) (T
 	return unwrapAndCheckType[T](primitive, err)
 }
 
+// PrimitiveFromKey returns the primitive of type T from the given key and config.
+//
+// On success, it also returns whether the primitive is a legacy "non-full"
+// primitive.
+//
+// Returns an error if k or config is nil.
+func PrimitiveFromKey[T any](k key.Key, config keyset.PrimitivesConfig) (T, bool, error) {
+	if k == nil || config == nil {
+		var zero T
+		return zero, false, fmt.Errorf("factoryutil: key and config must not be nil")
+	}
+	primitive, err := config.PrimitiveFromKey(k, reflect.TypeFor[T](), internalapi.Token{})
+	return unwrapAndCheckType[T](primitive, err)
+}
+
 type withOutputPrefix interface {
 	OutputPrefix() []byte
 }
