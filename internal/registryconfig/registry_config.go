@@ -53,7 +53,8 @@ func (c *RegistryConfig) LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token
 // It first looks up a typed constructor via
 // [primitiveregistry.PrimitiveFromKey]. Only when no typed constructor is
 // registered for (key, primitiveType) does it fall back to the legacy
-// [registry.KeyManager] path. Constructors registered with
+// [registry.KeyManager] path, checking that the resulting primitive is
+// assignable to primitiveType. Constructors registered with
 // [primitiveregistry.RegisterLegacyPrimitiveConstructor] are not consulted.
 func (c *RegistryConfig) PrimitiveFromKey(key key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error) {
 	if primitiveType == nil {
@@ -69,6 +70,9 @@ func (c *RegistryConfig) PrimitiveFromKey(key key.Key, primitiveType reflect.Typ
 	legacyPrimitive, err := rawLegacyKeyManagerPrimitive(key)
 	if err != nil {
 		return nil, err
+	}
+	if legacyPrimitive == nil || !reflect.TypeOf(legacyPrimitive).AssignableTo(primitiveType) {
+		return nil, fmt.Errorf("legacy primitive of type %T is not assignable to %v", legacyPrimitive, primitiveType)
 	}
 	return legacyprimitive.New(legacyPrimitive), nil
 }

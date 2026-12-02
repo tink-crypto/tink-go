@@ -340,6 +340,11 @@ func TestPrimitiveFromKeyErrors(t *testing.T) {
 			}),
 			primitiveType: reflect.TypeFor[tink.AEAD](),
 		},
+		{
+			name:          "legacy_key_manager_mismatched_primitive_type",
+			key:           legacyKey,
+			primitiveType: reflect.TypeFor[tink.MAC](),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, err := registryConfig.PrimitiveFromKey(tc.key, tc.primitiveType, internalapi.Token{}); err == nil {
