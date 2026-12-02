@@ -17,7 +17,6 @@ package mac_test
 import (
 	"bytes"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -730,8 +729,20 @@ func (s *stubKeyParser) ParseKey(serialization *protoserialization.KeySerializat
 	return &stubKey{serialization.OutputPrefixType(), idRequirement}, nil
 }
 
+func mustRegisterMACPrimitiveConstructor(t *testing.T) {
+	t.Helper()
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubKey, tink.MAC](func(key key.Key) (any, error) { return &stubFullMAC{}, nil }); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*stubKey, tink.MAC]() err = %v, want nil", err)
+	}
+	t.Cleanup(func() {
+		primitiveregistry.UnregisterPrimitiveConstructor[*stubKey, tink.MAC]()
+	})
+}
+
 func TestPrimitiveFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubKey]()
+	// Register a primitive constructor to make sure that the factory uses the
+	// full primitive.
+	mustRegisterMACPrimitiveConstructor(t)
 	defer protoserialization.UnregisterKeyParser(stubKeyURL)
 	defer protoserialization.UnregisterKeySerializer[*stubKey]()
 
@@ -740,12 +751,6 @@ func TestPrimitiveFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
 	}
 	if err := protoserialization.RegisterKeySerializer[*stubKey](&stubKeySerialization{}); err != nil {
 		t.Fatalf("protoserialization.RegisterKeySerializer() err = %v, want nil", err)
-	}
-	// Register a primitive constructor to make sure that the factory uses the
-	// full primitive.
-	primitiveConstructor := func(key key.Key) (any, error) { return &stubFullMAC{}, nil }
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey](primitiveConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
 	}
 
 	km := keyset.NewManager()
@@ -808,7 +813,7 @@ func (km *stubKeyManager) DoesSupport(keyURL string) bool  { return keyURL == st
 func (km *stubKeyManager) TypeURL() string                 { return stubKeyURL }
 func (km *stubKeyManager) Primitive(_ []byte) (any, error) { return &stubLegacyMAC{}, nil }
 
-func TestPrimitiveFactoryUsesLegacyPrimitive(t *testing.T) {
+func TestPrimitiveFactoryFallsBackToKeyManager(t *testing.T) {
 	defer protoserialization.UnregisterKeyParser(stubKeyURL)
 	defer protoserialization.UnregisterKeySerializer[*stubKey]()
 
@@ -881,8 +886,8 @@ func TestPrimitiveFactoryUsesLegacyPrimitive(t *testing.T) {
 
 func TestNewWithConfigEmptyOrNilKeySetHandle(t *testing.T) {
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubKey](), func(key key.Key) (any, error) { return &stubFullMAC{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubKey, tink.MAC](configBuilder, func(key key.Key) (any, error) { return &stubFullMAC{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	c := configBuilder.Build()
 	if _, err := mac.NewWithConfig(nil, &c); err == nil {
@@ -905,8 +910,8 @@ func TestNewWithConfig(t *testing.T) {
 	}
 
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubKey](), func(key key.Key) (any, error) { return &stubFullMAC{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubKey, tink.MAC](configBuilder, func(key key.Key) (any, error) { return &stubFullMAC{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	config := configBuilder.Build()
 

@@ -17,7 +17,6 @@ package aescmac
 
 import (
 	"fmt"
-	"reflect"
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
@@ -27,6 +26,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	cmacpb "github.com/tink-crypto/tink-go/v2/proto/aes_cmac_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -46,7 +46,7 @@ func newKeyManager() registry.KeyManager {
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*Key](), primitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*Key, tink.MAC](c, primitiveConstructor, t)
 }
 
 func init() {
@@ -62,7 +62,7 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(typeURL, new(parametersParser)); err != nil {
 		panic(fmt.Sprintf("aescmac.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*Key](primitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*Key, tink.MAC](primitiveConstructor); err != nil {
 		panic(fmt.Sprintf("aescmac.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createKey); err != nil {
