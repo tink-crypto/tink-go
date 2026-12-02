@@ -25,6 +25,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/config/hybridconfig"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -32,21 +33,19 @@ import (
 
 func TestConfigV0EncryptDecryptFailsIfKeyNotHybrid(t *testing.T) {
 	configV0 := hybridconfig.V0()
-	aesGCMParams, err := aesgcm.NewParameters(aesgcm.ParametersOpts{
-		KeySizeInBytes: 32,
-		TagSizeInBytes: 16,
-		Variant:        aesgcm.VariantNoPrefix,
-		IVSizeInBytes:  12,
-	})
+	p, err := keytest.NewParameters(keytest.VariantTink)
 	if err != nil {
-		t.Fatalf("aescmac.NewParameters() err=%v, want nil", err)
+		t.Fatalf("keytest.NewParameters() err=%v, want nil", err)
 	}
-	aesGCMKey, err := aesgcm.NewKey(secretdata.NewBytesFromData([]byte("01234567890123456789012345678901"), insecuresecretdataaccess.Token{}), 0, aesGCMParams)
+	key, err := keytest.NewKey(secretdata.NewBytesFromData([]byte("0123456789012345"), insecuresecretdataaccess.Token{}), 123, p)
 	if err != nil {
-		t.Fatalf(" aescmac.NewKey() err=%v, want nil", err)
+		t.Fatalf("keytest.NewKey() err=%v, want nil", err)
 	}
-	if _, err := configV0.LegacyPrimitiveFromKey(aesGCMKey, internalapi.Token{}); err == nil {
-		t.Errorf("configV0.LegacyPrimitiveFromKey() err=nil, want error")
+	if _, err := configV0.PrimitiveFromKey(key, reflect.TypeFor[tink.HybridEncrypt](), internalapi.Token{}); err == nil {
+		t.Errorf("configV0.PrimitiveFromKey() err=nil, want error")
+	}
+	if _, err := configV0.PrimitiveFromKey(key, reflect.TypeFor[tink.HybridDecrypt](), internalapi.Token{}); err == nil {
+		t.Errorf("configV0.PrimitiveFromKey() err=nil, want error")
 	}
 }
 
@@ -105,9 +104,9 @@ func TestConfigV0EncryptDecrypt(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			primitive, err := configV0.LegacyPrimitiveFromKey(test.key, internalapi.Token{})
+			primitive, err := configV0.PrimitiveFromKey(test.key, reflect.TypeFor[tink.HybridDecrypt](), internalapi.Token{})
 			if err != nil {
-				t.Fatalf("configV0.LegacyPrimitiveFromKey() err=%v, want nil", err)
+				t.Fatalf("configV0.PrimitiveFromKey() err=%v, want nil", err)
 			}
 			decrypter, ok := primitive.(tink.HybridDecrypt)
 			if !ok {
@@ -121,9 +120,9 @@ func TestConfigV0EncryptDecrypt(t *testing.T) {
 			if err != nil {
 				t.Fatalf("privKey.PublicKey() err=%v, want nil", err)
 			}
-			primitive, err = configV0.LegacyPrimitiveFromKey(pubKey, internalapi.Token{})
+			primitive, err = configV0.PrimitiveFromKey(pubKey, reflect.TypeFor[tink.HybridEncrypt](), internalapi.Token{})
 			if err != nil {
-				t.Fatalf("configV0.LegacyPrimitiveFromKey() err=%v, want nil", err)
+				t.Fatalf("configV0.PrimitiveFromKey() err=%v, want nil", err)
 			}
 			encrypter, ok := primitive.(tink.HybridEncrypt)
 			if !ok {

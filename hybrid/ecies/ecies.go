@@ -31,7 +31,6 @@ package ecies
 
 import (
 	"fmt"
-	"reflect"
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
@@ -41,6 +40,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	eciespb "github.com/tink-crypto/tink-go/v2/proto/ecies_aead_hkdf_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -64,10 +64,10 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(privateKeyTypeURL, &parametersParser{}); err != nil {
 		panic(fmt.Sprintf("ecies.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*PublicKey](hybridEncryptConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*PublicKey, tink.HybridEncrypt](hybridEncryptConstructor); err != nil {
 		panic(fmt.Sprintf("ecies.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*PrivateKey](hybridDecryptConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*PrivateKey, tink.HybridDecrypt](hybridDecryptConstructor); err != nil {
 		panic(fmt.Sprintf("ecies.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createPrivateKey); err != nil {
@@ -98,8 +98,8 @@ func init() {
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*PrivateKey](), hybridDecryptConstructor, t); err != nil {
+	if err := config.AddPrimitiveConstructor[*PrivateKey, tink.HybridDecrypt](c, hybridDecryptConstructor, t); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*PublicKey](), hybridEncryptConstructor, t)
+	return config.AddPrimitiveConstructor[*PublicKey, tink.HybridEncrypt](c, hybridEncryptConstructor, t)
 }

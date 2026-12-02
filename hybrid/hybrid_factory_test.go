@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -45,6 +44,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/signature"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testing/fakemonitoring"
+	"github.com/tink-crypto/tink-go/v2/tink"
 
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -859,9 +859,21 @@ func (s *stubPrivateKeyParser) ParseKey(serialization *protoserialization.KeySer
 	}, nil
 }
 
+func mustRegisterPrimitiveConstructors(t *testing.T) {
+	t.Helper()
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubPublicKey, tink.HybridEncrypt](func(key key.Key) (any, error) { return &stubFullHybridEncrypt{}, nil }); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor() err = %v, want nil", err)
+	}
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubPrivateKey, tink.HybridDecrypt](func(key key.Key) (any, error) { return &stubFullHybridDecrypt{}, nil }); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor() err = %v, want nil", err)
+	}
+	t.Cleanup(func() {
+		primitiveregistry.UnregisterPrimitiveConstructor[*stubPublicKey, tink.HybridEncrypt]()
+		primitiveregistry.UnregisterPrimitiveConstructor[*stubPrivateKey, tink.HybridDecrypt]()
+	})
+}
+
 func TestPrimitivesFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubPublicKey]()
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubPrivateKey]()
 	defer protoserialization.UnregisterKeyParser(stubPublicKeyURL)
 	defer protoserialization.UnregisterKeyParser(stubPrivateKeyURL)
 	defer protoserialization.UnregisterKeySerializer[*stubPublicKey]()
@@ -881,14 +893,7 @@ func TestPrimitivesFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
 	}
 	// Register a primitive constructor to make sure that the factory uses the
 	// full primitive.
-	primitiveConstructor := func(key key.Key) (any, error) { return &stubFullHybridEncrypt{}, nil }
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubPublicKey](primitiveConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-	decryptPrimitiveConstructor := func(key key.Key) (any, error) { return &stubFullHybridDecrypt{}, nil }
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubPrivateKey](decryptPrimitiveConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
+	mustRegisterPrimitiveConstructors(t)
 
 	km := keyset.NewManager()
 	keyID, err := km.AddKey(&stubPrivateKey{
@@ -1127,11 +1132,11 @@ func TestNewWithConfig(t *testing.T) {
 	}
 
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubPublicKey](), func(key key.Key) (any, error) { return &stubFullHybridEncrypt{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubPublicKey, tink.HybridEncrypt](configBuilder, func(key key.Key) (any, error) { return &stubFullHybridEncrypt{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubPrivateKey](), func(key key.Key) (any, error) { return &stubFullHybridDecrypt{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubPrivateKey, tink.HybridDecrypt](configBuilder, func(key key.Key) (any, error) { return &stubFullHybridDecrypt{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	config := configBuilder.Build()
 
