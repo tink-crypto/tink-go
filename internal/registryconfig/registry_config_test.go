@@ -16,10 +16,14 @@ package registryconfig_test
 
 import (
 	"bytes"
+	"errors"
+	"reflect"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
+	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig/legacyprimitive"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
@@ -99,11 +103,11 @@ func TestLegacyPrimitiveFromKey_LegacyKeyManager(t *testing.T) {
 	registryConfig := &registryconfig.RegistryConfig{}
 	p, err := registryConfig.LegacyPrimitiveFromKey(legacyKey, internalapi.Token{})
 	if err != nil {
-		t.Fatalf("registryConfig.LegacyPrimitiveFromKey() err = %v, want nil", err)
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) err = %v, want nil", legacyKey, err)
 	}
 	lp, ok := p.(legacyprimitive.LegacyPrimitive)
 	if !ok {
-		t.Fatalf("p is of type %T, want legacyprimitive.LegacyPrimitive", p)
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) = %T, want legacyprimitive.LegacyPrimitive", legacyKey, p)
 	}
 	a, ok := lp.Primitive().(tink.AEAD)
 	if !ok {
@@ -132,11 +136,11 @@ func TestLegacyPrimitiveFromKeyErrors(t *testing.T) {
 		key  key.Key
 	}{
 		{
-			name: "unregistered key type",
+			name: "unregistered_key_type",
 			key:  &stubKey{},
 		},
 		{
-			name: "nil key",
+			name: "nil_key",
 		},
 		{
 			name: "unregistered_legacy_key_manager",
@@ -169,3 +173,178 @@ type stubKey struct{}
 func (k *stubKey) Parameters() key.Parameters    { return nil }
 func (k *stubKey) Equal(other key.Key) bool      { return true }
 func (k *stubKey) IDRequirement() (uint32, bool) { return 123, true }
+
+type stubPrimitive struct {
+	ID uint32
+}
+
+func TestPrimitiveFromKey_TypedRegistry(t *testing.T) {
+	t.Cleanup(primitiveregistry.UnregisterPrimitiveConstructor[*stubKey, *stubPrimitive])
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubKey, *stubPrimitive](func(k key.Key) (any, error) {
+		id, _ := k.IDRequirement()
+		return &stubPrimitive{ID: id}, nil
+	}); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*stubKey, *stubPrimitive]() err = %v, want nil", err)
+	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	k := &stubKey{}
+	primitiveType := reflect.TypeFor[*stubPrimitive]()
+	p, err := registryConfig.PrimitiveFromKey(k, primitiveType, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("registryConfig.PrimitiveFromKey(%v, %v) err = %v, want nil", k, primitiveType, err)
+	}
+	got, ok := p.(*stubPrimitive)
+	if !ok {
+		t.Fatalf("registryConfig.PrimitiveFromKey(%v, %v) = %T, want *stubPrimitive", k, primitiveType, p)
+	}
+	want := &stubPrimitive{ID: 123}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) returned unexpected diff (-want +got):\n%s", k, primitiveType, diff)
+	}
+
+	// Requesting an unregistered primitive type falls through to the key manager
+	// path and fails when no key manager is registered for the key.
+	wrongType := reflect.TypeFor[tink.AEAD]()
+	if gotWrong, err := registryConfig.PrimitiveFromKey(k, wrongType, internalapi.Token{}); err == nil {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", k, wrongType, gotWrong)
+	}
+}
+
+func TestPrimitiveFromKey_ConstructorErrorDoesNotFallBackToKeyManager(t *testing.T) {
+	// legacyKey has a legacy KeyManager for tink.AEAD, so falling back would succeed.
+	legacyKey := mustCreateLegacyKey(t)
+	ctorErr := errors.New("typed constructor failed")
+	t.Cleanup(primitiveregistry.UnregisterPrimitiveConstructor[*protoserialization.FallbackProtoKey, tink.AEAD])
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*protoserialization.FallbackProtoKey, tink.AEAD](func(k key.Key) (any, error) {
+		return nil, ctorErr
+	}); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*protoserialization.FallbackProtoKey, tink.AEAD]() err = %v, want nil", err)
+	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	aeadType := reflect.TypeFor[tink.AEAD]()
+	got, err := registryConfig.PrimitiveFromKey(legacyKey, aeadType, internalapi.Token{})
+	if !errors.Is(err, ctorErr) {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = (%v, %v), want error %v", legacyKey, aeadType, got, err, ctorErr)
+	}
+}
+
+func TestPrimitiveFromKey_DoesNotConsultLegacyPrimitiveConstructor(t *testing.T) {
+	registryConfig := &registryconfig.RegistryConfig{}
+
+	// *keytest.Key is registered via RegisterLegacyPrimitiveConstructor in
+	// keytest.init() and has proto serialization, but no legacy KeyManager.
+	ks := mustCreateTestKeysetHandle(t)
+	entry, err := ks.Entry(0)
+	if err != nil {
+		t.Fatalf("ks.Entry(0) err = %v, want nil", err)
+	}
+	if _, err := registryConfig.LegacyPrimitiveFromKey(entry.Key(), internalapi.Token{}); err != nil {
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) err = %v, want nil", entry.Key(), err)
+	}
+	aeadType := reflect.TypeFor[tink.AEAD]()
+	if got, err := registryConfig.PrimitiveFromKey(entry.Key(), aeadType, internalapi.Token{}); err == nil {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", entry.Key(), aeadType, got)
+	}
+
+	// Also verify with a custom key registered only in the legacy registry that
+	// has neither proto serialization nor a legacy KeyManager.
+	t.Cleanup(primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubKey])
+	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey](func(k key.Key) (any, error) {
+		return &stubPrimitive{ID: 123}, nil
+	}); err != nil {
+		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey]() err = %v, want nil", err)
+	}
+	sk := &stubKey{}
+	if _, err := registryConfig.LegacyPrimitiveFromKey(sk, internalapi.Token{}); err != nil {
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) err = %v, want nil", sk, err)
+	}
+	stubType := reflect.TypeFor[*stubPrimitive]()
+	if got, err := registryConfig.PrimitiveFromKey(sk, stubType, internalapi.Token{}); err == nil {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", sk, stubType, got)
+	}
+}
+
+func TestPrimitiveFromKey_LegacyKeyManagerFallback(t *testing.T) {
+	legacyKey := mustCreateLegacyKey(t)
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	aeadType := reflect.TypeFor[tink.AEAD]()
+	p, err := registryConfig.PrimitiveFromKey(legacyKey, aeadType, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("registryConfig.PrimitiveFromKey(%v, %v) err = %v, want nil", legacyKey, aeadType, err)
+	}
+	lp, ok := p.(legacyprimitive.LegacyPrimitive)
+	if !ok {
+		t.Fatalf("registryConfig.PrimitiveFromKey(%v, %v) = %T, want legacyprimitive.LegacyPrimitive", legacyKey, aeadType, p)
+	}
+	a, ok := lp.Primitive().(tink.AEAD)
+	if !ok {
+		t.Fatalf("lp.Primitive() = %T, want tink.AEAD", lp.Primitive())
+	}
+
+	plaintext := []byte("plaintext")
+	associatedData := []byte("associatedData")
+	ciphertext, err := a.Encrypt(plaintext, associatedData)
+	if err != nil {
+		t.Fatalf("a.Encrypt(%x, %x) err = %v, want nil", plaintext, associatedData, err)
+	}
+	got, err := a.Decrypt(ciphertext, associatedData)
+	if err != nil {
+		t.Fatalf("a.Decrypt(ciphertext, %x) err = %v, want nil", associatedData, err)
+	}
+	if !bytes.Equal(got, plaintext) {
+		t.Errorf("a.Decrypt(ciphertext, %x) = %x, want %x", associatedData, got, plaintext)
+	}
+}
+
+func TestPrimitiveFromKeyErrors(t *testing.T) {
+	registryConfig := &registryconfig.RegistryConfig{}
+	legacyKey := mustCreateLegacyKey(t)
+	for _, tc := range []struct {
+		name          string
+		key           key.Key
+		primitiveType reflect.Type
+	}{
+		{
+			name:          "unregistered_key_type",
+			key:           &stubKey{},
+			primitiveType: reflect.TypeFor[tink.AEAD](),
+		},
+		{
+			name:          "nil_key",
+			key:           nil,
+			primitiveType: reflect.TypeFor[tink.AEAD](),
+		},
+		{
+			name:          "nil_primitive_type",
+			key:           legacyKey,
+			primitiveType: nil,
+		},
+		{
+			name: "unregistered_legacy_key_manager",
+			key: mustCreateFallbackProtoKey(t, &tinkpb.KeyData{
+				TypeUrl:         "type.googleapis.com/google.crypto.tink.UnregisteredKey",
+				Value:           []byte("key"),
+				KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+			}),
+			primitiveType: reflect.TypeFor[tink.AEAD](),
+		},
+		{
+			name: "invalid_serialized_legacy_key",
+			key: mustCreateFallbackProtoKey(t, &tinkpb.KeyData{
+				TypeUrl:         keytest.LegacyKeyTypeURL,
+				Value:           []byte("invalid"),
+				KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+			}),
+			primitiveType: reflect.TypeFor[tink.AEAD](),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := registryConfig.PrimitiveFromKey(tc.key, tc.primitiveType, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", tc.key, tc.primitiveType, got)
+			}
+		})
+	}
+}

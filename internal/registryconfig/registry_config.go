@@ -18,6 +18,10 @@
 package registryconfig
 
 import (
+	"errors"
+	"fmt"
+	"reflect"
+
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
@@ -35,6 +39,32 @@ func (c *RegistryConfig) LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token
 	p, err := primitiveregistry.LegacyPrimitiveFromKey(key)
 	if err == nil {
 		return p, nil
+	}
+	legacyPrimitive, err := rawLegacyKeyManagerPrimitive(key)
+	if err != nil {
+		return nil, err
+	}
+	return legacyprimitive.New(legacyPrimitive), nil
+}
+
+// PrimitiveFromKey constructs a primitive of type primitiveType from a
+// [key.Key] using the registry.
+//
+// It first looks up a typed constructor via
+// [primitiveregistry.PrimitiveFromKey]. Only when no typed constructor is
+// registered for (key, primitiveType) does it fall back to the legacy
+// [registry.KeyManager] path. Constructors registered with
+// [primitiveregistry.RegisterLegacyPrimitiveConstructor] are not consulted.
+func (c *RegistryConfig) PrimitiveFromKey(key key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error) {
+	if primitiveType == nil {
+		return nil, fmt.Errorf("primitiveType is nil")
+	}
+	p, err := primitiveregistry.PrimitiveFromKey(key, primitiveType)
+	if err == nil {
+		return p, nil
+	}
+	if !errors.Is(err, primitiveregistry.ErrNoPrimitiveConstructor) {
+		return nil, err
 	}
 	legacyPrimitive, err := rawLegacyKeyManagerPrimitive(key)
 	if err != nil {
