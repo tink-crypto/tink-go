@@ -84,21 +84,23 @@ func (b *Builder) RegisterLegacyPrimitiveConstructor(keyType reflect.Type, const
 	return nil
 }
 
-// RegisterPrimitiveConstructor registers a primitiveConstructor for the
-// (keyType, primitiveType) pair. Not thread-safe.
+// AddPrimitiveConstructor adds a constructor that creates primitives of type P
+// from keys of type K to b. Not thread-safe.
 //
-// Returns an error if a primitiveConstructor for the (keyType, primitiveType)
-// pair is already registered (no matter whether it's the same object or
+// Returns an error if b or constructor is nil, or if a constructor for the
+// (K, P) pair is already registered (no matter whether it's the same object or
 // different, since constructors are of type [Func] and they are never
-// considered equal in Go unless they are nil). Also returns an error if any of
-// keyType, primitiveType or constructor is nil.
-func (b *Builder) RegisterPrimitiveConstructor(keyType, primitiveType reflect.Type, constructor func(key key.Key) (any, error), _ internalapi.Token) error {
-	if keyType == nil || primitiveType == nil || constructor == nil {
-		return fmt.Errorf("RegisterPrimitiveConstructor: keyType, primitiveType and constructor must be non-nil")
+// considered equal in Go unless they are nil).
+//
+// TODO: b/590997162 - Make this a generic method on [Builder] once Tink requires
+// Go 1.27, which supports type parameters on methods.
+func AddPrimitiveConstructor[K key.Key, P any](b *Builder, constructor func(key key.Key) (any, error), _ internalapi.Token) error {
+	if b == nil || constructor == nil {
+		return fmt.Errorf("AddPrimitiveConstructor: builder and constructor must be non-nil")
 	}
-	idx := index{keyType: keyType, primitiveType: primitiveType}
+	idx := index{keyType: reflect.TypeFor[K](), primitiveType: reflect.TypeFor[P]()}
 	if _, ok := b.config.primitiveConstructors[idx]; ok {
-		return fmt.Errorf("RegisterPrimitiveConstructor: attempt to register a different primitive constructor for the same (key, primitive) pair (%v, %v)", keyType, primitiveType)
+		return fmt.Errorf("AddPrimitiveConstructor: attempt to register a different primitive constructor for the same (key, primitive) pair (%v, %v)", idx.keyType, idx.primitiveType)
 	}
 	b.config.primitiveConstructors[idx] = constructor
 	return nil

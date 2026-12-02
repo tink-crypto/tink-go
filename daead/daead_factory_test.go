@@ -17,7 +17,6 @@ package daead_test
 import (
 	"bytes"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -763,7 +762,7 @@ func TestPrimitiveFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
 	// full primitive.
 	primitiveConstructor := func(key key.Key) (any, error) { return &stubFullDEAD{}, nil }
 	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubKey, tink.DeterministicAEAD](primitiveConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor() err = %v, want nil", err)
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*stubKey, tink.DeterministicAEAD](primitiveConstructor) err = %v, want nil", err)
 	}
 
 	handle := mustCreateKeyset(t, &stubKey{
@@ -868,8 +867,8 @@ func TestPrimitiveFactoryFallsBackToKeyManager(t *testing.T) {
 
 func TestNewWithConfigEmptyOrNilKeySetHandle(t *testing.T) {
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterPrimitiveConstructor(reflect.TypeFor[*stubKey](), reflect.TypeFor[tink.DeterministicAEAD](), func(key key.Key) (any, error) { return &stubFullDEAD{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubKey, tink.DeterministicAEAD](configBuilder, func(key key.Key) (any, error) { return &stubFullDEAD{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	c := configBuilder.Build()
 	if _, err := daead.NewWithConfig(nil, &c); err == nil {
@@ -892,8 +891,8 @@ func TestNewWithConfig(t *testing.T) {
 	}
 
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterPrimitiveConstructor(reflect.TypeFor[*stubKey](), reflect.TypeFor[tink.DeterministicAEAD](), func(key key.Key) (any, error) { return &stubFullDEAD{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubKey, tink.DeterministicAEAD](configBuilder, func(key key.Key) (any, error) { return &stubFullDEAD{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	config := configBuilder.Build()
 

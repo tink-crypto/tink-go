@@ -17,7 +17,6 @@ package aesctrhmac
 
 import (
 	"fmt"
-	"reflect"
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
@@ -47,7 +46,7 @@ func newKeyManager() registry.KeyManager {
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	return b.RegisterPrimitiveConstructor(reflect.TypeFor[*Key](), reflect.TypeFor[tink.AEAD](), primitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*Key, tink.AEAD](b, primitiveConstructor, t)
 }
 
 func init() {

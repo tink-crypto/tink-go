@@ -479,15 +479,15 @@ func TestOutputPrefix_DoesNotHaveOutputPrefix(t *testing.T) {
 
 func TestPrimitiveFromKey_Full(t *testing.T) {
 	cb := config.NewBuilder()
-	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[string](), func(key key.Key) (any, error) {
+	if err := config.AddPrimitiveConstructor[*keytest.Key, string](cb, func(key key.Key) (any, error) {
 		return "string_primitive", nil
 	}, internalapi.Token{}); err != nil {
-		t.Fatalf("cb.RegisterPrimitiveConstructor(string) err = %v, want nil", err)
+		t.Fatalf("config.AddPrimitiveConstructor(string) err = %v, want nil", err)
 	}
-	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[int](), func(key key.Key) (any, error) {
+	if err := config.AddPrimitiveConstructor[*keytest.Key, int](cb, func(key key.Key) (any, error) {
 		return 42, nil
 	}, internalapi.Token{}); err != nil {
-		t.Fatalf("cb.RegisterPrimitiveConstructor(int) err = %v, want nil", err)
+		t.Fatalf("config.AddPrimitiveConstructor(int) err = %v, want nil", err)
 	}
 	c := cb.Build()
 	k := mustCreateKey(t, keytest.VariantTink, 1)
@@ -511,16 +511,16 @@ func TestPrimitiveFromKey_Full(t *testing.T) {
 
 func TestPrimitiveFromKey_WrongType(t *testing.T) {
 	cb := config.NewBuilder()
-	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[string](), func(key key.Key) (any, error) {
+	if err := config.AddPrimitiveConstructor[*keytest.Key, string](cb, func(key key.Key) (any, error) {
 		return "primitive", nil
 	}, internalapi.Token{}); err != nil {
-		t.Fatalf("cb.RegisterPrimitiveConstructor(string) err = %v, want nil", err)
+		t.Fatalf("config.AddPrimitiveConstructor(string) err = %v, want nil", err)
 	}
 	// Constructor registered for tink.AEAD that returns the wrong concrete type.
-	if err := cb.RegisterPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), reflect.TypeFor[tink.AEAD](), func(key key.Key) (any, error) {
+	if err := config.AddPrimitiveConstructor[*keytest.Key, tink.AEAD](cb, func(key key.Key) (any, error) {
 		return "not_an_aead", nil
 	}, internalapi.Token{}); err != nil {
-		t.Fatalf("cb.RegisterPrimitiveConstructor(tink.AEAD) err = %v, want nil", err)
+		t.Fatalf("config.AddPrimitiveConstructor(tink.AEAD) err = %v, want nil", err)
 	}
 	c := cb.Build()
 	k := mustCreateKey(t, keytest.VariantTink, 1)

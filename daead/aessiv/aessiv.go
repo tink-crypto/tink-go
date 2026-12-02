@@ -17,7 +17,6 @@ package aessiv
 
 import (
 	"fmt"
-	"reflect"
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
@@ -37,10 +36,7 @@ import (
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	if err := b.RegisterPrimitiveConstructor(reflect.TypeFor[*Key](), reflect.TypeFor[tink.DeterministicAEAD](), primitiveConstructor, t); err != nil {
-		return err
-	}
-	return nil
+	return config.AddPrimitiveConstructor[*Key, tink.DeterministicAEAD](b, primitiveConstructor, t)
 }
 
 func init() {
