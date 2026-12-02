@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package registry_test
+package aead_test
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead/subtle"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -94,14 +94,15 @@ func (km *customKeyManager) KeyMaterialType() tinkpb.KeyData_KeyMaterialType {
 	return tinkpb.KeyData_SYMMETRIC
 }
 
-// aesGCM128KeyTemplate creates a AES GCM 128 KeyTemplate for customKeyManager.
-func aesGCM128KeyTemplate() *tinkpb.KeyTemplate {
+// mustAESGCM128KeyTemplate creates a AES GCM 128 KeyTemplate for customKeyManager.
+func mustAESGCM128KeyTemplate(t *testing.T) *tinkpb.KeyTemplate {
+	t.Helper()
 	format := &wrapperspb.StringValue{
 		Value: "AEAD_AES_GCM_128",
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		t.Fatalf("failed to marshal key format: %s", err)
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          customTypeURL,
@@ -144,9 +145,10 @@ func aesGCM128KeyToKeysetHandle(rawAESKey []byte, keyID uint32, prefixType tinkp
 }
 
 func TestCreateEncryptDecrypt(t *testing.T) {
-	handle, err := keyset.NewHandle(aesGCM128KeyTemplate())
+	mustRegisterCustomKeyManager(t)
+	handle, err := keyset.NewHandle(mustAESGCM128KeyTemplate(t))
 	if err != nil {
-		t.Fatalf("keyset.NewHandle(aesGCM128KeyTemplate()) err = %v, want nil", err)
+		t.Fatalf("keyset.NewHandle(mustAESGCM128KeyTemplate(t)) err = %v, want nil", err)
 	}
 	primitive, err := aead.New(handle)
 	if err != nil {
@@ -170,6 +172,7 @@ func TestCreateEncryptDecrypt(t *testing.T) {
 }
 
 func TestImportExistingKeyDecryptsExistingCiphertext(t *testing.T) {
+	mustRegisterCustomKeyManager(t)
 	rawAesKey := random.GetRandomBytes(16)
 	plaintext := []byte("plaintext")
 	associatedData := []byte("associatedData")
@@ -203,6 +206,7 @@ func TestImportExistingKeyDecryptsExistingCiphertext(t *testing.T) {
 }
 
 func TestEncryptAndDecryptWithTinkPrefix(t *testing.T) {
+	mustRegisterCustomKeyManager(t)
 	// Create an AEAD for rawAesKey with output prefix type TINK.
 	rawAesKey := random.GetRandomBytes(16)
 	handle, err := aesGCM128KeyToKeysetHandle(rawAesKey, 0x11223344, tinkpb.OutputPrefixType_TINK)
@@ -251,6 +255,7 @@ func TestEncryptAndDecryptWithTinkPrefix(t *testing.T) {
 }
 
 func TestMixedKeysetWorks(t *testing.T) {
+	mustRegisterCustomKeyManager(t)
 	rawAesKey := random.GetRandomBytes(16)
 
 	// Create a AES GCM 128 ciphertext using rawAesKey.
@@ -299,9 +304,10 @@ func TestMixedKeysetWorks(t *testing.T) {
 }
 
 func TestSerializeAndParseKeysetWorks(t *testing.T) {
-	handle, err := keyset.NewHandle(aesGCM128KeyTemplate())
+	mustRegisterCustomKeyManager(t)
+	handle, err := keyset.NewHandle(mustAESGCM128KeyTemplate(t))
 	if err != nil {
-		t.Fatalf("keyset.NewHandle(aesGCM128KeyTemplate()) err = %v, want nil", err)
+		t.Fatalf("keyset.NewHandle(mustAESGCM128KeyTemplate(t)) err = %v, want nil", err)
 	}
 	primitive, err := aead.New(handle)
 	if err != nil {
@@ -344,4 +350,12 @@ func TestSerializeAndParseKeysetWorks(t *testing.T) {
 	}
 }
 
-func init() { registry.RegisterKeyManager(&customKeyManager{}) }
+func mustRegisterCustomKeyManager(t *testing.T) {
+	t.Helper()
+	if err := registry.RegisterKeyManager(&customKeyManager{}); err != nil {
+		t.Fatalf("registry.RegisterKeyManager() failed: %v", err)
+	}
+	t.Cleanup(func() {
+		registry.UnregisterKeyManager(customTypeURL, internalapi.Token{})
+	})
+}
