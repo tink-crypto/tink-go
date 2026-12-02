@@ -27,16 +27,17 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	aessivpb "github.com/tink-crypto/tink-go/v2/proto/aes_siv_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
 // RegisterPrimitiveConstructor accepts a config object and registers the
-// AES-SIV primitive constructors to the provided config.
+// AES-SIV [tink.DeterministicAEAD] constructor to the provided config.
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	if err := b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*Key](), primitiveConstructor, t); err != nil {
+	if err := b.RegisterPrimitiveConstructor(reflect.TypeFor[*Key](), reflect.TypeFor[tink.DeterministicAEAD](), primitiveConstructor, t); err != nil {
 		return err
 	}
 	return nil
@@ -55,7 +56,7 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(typeURL, &parametersParser{}); err != nil {
 		panic(fmt.Sprintf("aessiv.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*Key](primitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*Key, tink.DeterministicAEAD](primitiveConstructor); err != nil {
 		panic(fmt.Sprintf("aessiv.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createKey); err != nil {

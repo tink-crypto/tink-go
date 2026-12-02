@@ -25,7 +25,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/daead/aessiv"
 	"github.com/tink-crypto/tink-go/v2/hybrid/subtle"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
-	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/factoryutil"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
@@ -100,14 +100,15 @@ func (r *DEMHelper) GetAEADOrDAEAD(symmetricKeyValue []byte) (any, error) {
 		return nil, fmt.Errorf("unsupported AEAD DEM key type: %T", r.params)
 	}
 
-	p, err := (&registryconfig.RegistryConfig{}).LegacyPrimitiveFromKey(k, internalapi.Token{})
+	var p any
+	switch k.(type) {
+	case *aessiv.Key:
+		p, _, err = factoryutil.PrimitiveFromKey[tink.DeterministicAEAD](k, &registryconfig.RegistryConfig{})
+	default:
+		p, _, err = factoryutil.PrimitiveFromKey[tink.AEAD](k, &registryconfig.RegistryConfig{})
+	}
 	if err != nil {
 		return nil, err
 	}
-	switch p.(type) {
-	case tink.AEAD, tink.DeterministicAEAD:
-		return p, nil
-	default:
-		return nil, fmt.Errorf("Unexpected primitive type returned by the registry for the DEM: %T", p)
-	}
+	return p, nil
 }
