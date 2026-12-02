@@ -121,14 +121,7 @@ func (lb *LoggerFactory) CreateFor(primitive, apiFunction string) (monitoring.Lo
 	})
 }
 
-// LegacyPrimitiveFromKey returns the primitive of type T from the given key and config.
-//
-// On success, it also returns whether the primitive is a legacy "non-full"
-// primitive.
-//
-// k and config must not be nil.
-func LegacyPrimitiveFromKey[T any](k key.Key, config keyset.PrimitivesConfig) (T, bool, error) {
-	primitive, err := config.LegacyPrimitiveFromKey(k, internalapi.Token{})
+func unwrapAndCheckType[T any](primitive any, err error) (T, bool, error) {
 	if err != nil {
 		var zero T
 		return zero, false, err
@@ -144,6 +137,17 @@ func LegacyPrimitiveFromKey[T any](k key.Key, config keyset.PrimitivesConfig) (T
 		return zero, isLegacy, fmt.Errorf("factoryutil: primitive is not a %v", reflect.TypeFor[T]())
 	}
 	return result, isLegacy, nil
+}
+
+// LegacyPrimitiveFromKey returns the primitive of type T from the given key and config.
+//
+// On success, it also returns whether the primitive is a legacy "non-full"
+// primitive.
+//
+// k and config must not be nil.
+func LegacyPrimitiveFromKey[T any](k key.Key, config keyset.PrimitivesConfig) (T, bool, error) {
+	primitive, err := config.LegacyPrimitiveFromKey(k, internalapi.Token{})
+	return unwrapAndCheckType[T](primitive, err)
 }
 
 type withOutputPrefix interface {
