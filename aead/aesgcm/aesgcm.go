@@ -27,6 +27,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	aesgcmpb "github.com/tink-crypto/tink-go/v2/proto/aes_gcm_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -42,11 +43,11 @@ func newKeyManager() registry.KeyManager {
 }
 
 // RegisterPrimitiveConstructor accepts a config object and registers the
-// AES-GCM AEAD primitive constructor to the provided config.
+// AES-GCM [tink.AEAD] primitive constructor to the provided config.
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	return b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*Key](), primitiveConstructor, t)
+	return b.RegisterPrimitiveConstructor(reflect.TypeFor[*Key](), reflect.TypeFor[tink.AEAD](), primitiveConstructor, t)
 }
 
 func init() {
@@ -65,7 +66,7 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(typeURL, &parametersParser{}); err != nil {
 		panic(fmt.Sprintf("aesgcm.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*Key](primitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*Key, tink.AEAD](primitiveConstructor); err != nil {
 		panic(fmt.Sprintf("aesgcm.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createKey); err != nil {

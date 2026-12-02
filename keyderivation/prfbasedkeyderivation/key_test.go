@@ -15,6 +15,7 @@
 package prfbasedkeyderivation_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -409,13 +410,13 @@ func TestKeyCreator(t *testing.T) {
 	}
 
 	// Encrypt/decrypt.
-	aeadPrimitive, err := config.LegacyPrimitiveFromKey(generatedKey, internalapi.Token{})
+	aeadPrimitive, err := config.PrimitiveFromKey(generatedKey, reflect.TypeFor[tink.AEAD](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey(%v, %v) err = %v, want nil", generatedAESGCMKey, internalapi.Token{}, err)
+		t.Fatalf("config.PrimitiveFromKey(%v, %v, %v) err = %v, want nil", generatedAESGCMKey, reflect.TypeFor[tink.AEAD](), internalapi.Token{}, err)
 	}
 	aead, ok := aeadPrimitive.(tink.AEAD)
 	if !ok {
-		t.Errorf("config.LegacyPrimitiveFromKey(%v, %v) p, _ = %T, want %T", generatedAESGCMKey, internalapi.Token{}, p, (tink.AEAD)(nil))
+		t.Errorf("config.PrimitiveFromKey(%v, %v, %v) %v, _ = %T, want %T", generatedAESGCMKey, reflect.TypeFor[tink.AEAD](), internalapi.Token{}, aeadPrimitive, aeadPrimitive, (tink.AEAD)(nil))
 	}
 	ciphertext, err := aead.Encrypt([]byte("plaintext"), []byte("associated data"))
 	if err != nil {

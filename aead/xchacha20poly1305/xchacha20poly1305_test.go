@@ -16,6 +16,7 @@ package xchacha20poly1305_test
 
 import (
 	"bytes"
+	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/aead"
@@ -163,8 +164,8 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("xchacha20poly1305.NewKey() err = %v, want nil", err)
 	}
-	if _, err := c.LegacyPrimitiveFromKey(key, internalapi.Token{}); err != nil {
-		t.Errorf("c.LegacyPrimitiveFromKey(key) err = %v, want nil", err)
+	if _, err := c.PrimitiveFromKey(key, reflect.TypeFor[tink.AEAD](), internalapi.Token{}); err != nil {
+		t.Errorf("c.PrimitiveFromKey(key, reflect.TypeFor[tink.AEAD](), internalapi.Token{}) err = %v, want nil", err)
 	}
 }
 

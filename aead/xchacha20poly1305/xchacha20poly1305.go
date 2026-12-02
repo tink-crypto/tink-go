@@ -28,6 +28,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 	xchacha20poly1305pb "github.com/tink-crypto/tink-go/v2/proto/xchacha20_poly1305_go_proto"
 )
@@ -43,11 +44,11 @@ func newKeyManager() registry.KeyManager {
 }
 
 // RegisterPrimitiveConstructor accepts a config object and registers the
-// X-CHACHA20-POLY1305 AEAD primitive constructor to the provided config.
+// X-CHACHA20-POLY1305 [tink.AEAD] primitive constructor to the provided config.
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	return b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*Key](), primitiveConstructor, t)
+	return b.RegisterPrimitiveConstructor(reflect.TypeFor[*Key](), reflect.TypeFor[tink.AEAD](), primitiveConstructor, t)
 }
 
 func init() {
@@ -66,7 +67,7 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(typeURL, &parametersParser{}); err != nil {
 		panic(fmt.Sprintf("xchacha20poly1305.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*Key](primitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*Key, tink.AEAD](primitiveConstructor); err != nil {
 		panic(fmt.Sprintf("xchacha20poly1305.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createKey); err != nil {
