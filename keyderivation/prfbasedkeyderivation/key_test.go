@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
+	"github.com/tink-crypto/tink-go/v2/hybrid/hpke"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
@@ -457,6 +458,16 @@ func TestKeyCreator_FailsIfUnsupportedParamValues(t *testing.T) {
 		t.Fatalf("rsassapkcs1.NewParameters() failed: %v", err)
 	}
 
+	nonDerivableHPKEParams, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.DHKEM_X25519_HKDF_SHA256,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() failed: %v", err)
+	}
+
 	for _, tc := range []struct {
 		name       string
 		parameters *prfbasedkeyderivation.Parameters
@@ -468,6 +479,10 @@ func TestKeyCreator_FailsIfUnsupportedParamValues(t *testing.T) {
 		{
 			name:       "unsupported derived key parameters",
 			parameters: mustCreateParameters(t, prfParams, nonDerivableKeyParams),
+		},
+		{
+			name:       "unsupported_HPKE_KEM_parameters",
+			parameters: mustCreateParameters(t, prfParams, nonDerivableHPKEParams),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

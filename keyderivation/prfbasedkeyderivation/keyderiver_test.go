@@ -22,6 +22,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/daead"
+	"github.com/tink-crypto/tink-go/v2/hybrid/hpke"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
@@ -258,6 +259,24 @@ func mustCreateHMACKey(t *testing.T, keyBytes []byte, params *hmac.Parameters, i
 	return key
 }
 
+func mustCreateHPKEParams(t *testing.T, opts hpke.ParametersOpts) *hpke.Parameters {
+	t.Helper()
+	params, err := hpke.NewParameters(opts)
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() failed: %v", err)
+	}
+	return params
+}
+
+func mustCreateHPKEPrivateKey(t *testing.T, keyBytes []byte, params *hpke.Parameters, idRequirement uint32) key.Key {
+	t.Helper()
+	k, err := hpke.NewPrivateKey(secretdata.NewBytesFromData(keyBytes, insecuresecretdataaccess.Token{}), idRequirement, params)
+	if err != nil {
+		t.Fatalf("hpke.NewPrivateKey() failed: %v", err)
+	}
+	return k
+}
+
 func mustCreateHKDFPRFKey(t *testing.T, keyBytes []byte, salt []byte) key.Key {
 	t.Helper()
 	params, err := hkdfprf.NewParameters(len(keyBytes), hkdfprf.SHA256, salt)
@@ -310,6 +329,18 @@ func TestDeriveKey_TestVectors(t *testing.T) {
 		HashType:       hmac.SHA512,
 		Variant:        hmac.VariantNoPrefix,
 	})
+	hpkeXWingParamsTink := mustCreateHPKEParams(t, hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	hpkeXWingParamsNoPrefix := mustCreateHPKEParams(t, hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantNoPrefix,
+	})
 
 	for _, tv := range []struct {
 		name           string
@@ -344,7 +375,7 @@ func TestDeriveKey_TestVectors(t *testing.T) {
 		},
 	} {
 		hkdfPRFKey := mustCreateHKDFPRFKey(t, tv.keyBytes, tv.salt)
-		for _, tc := range []struct {
+		testCases := []struct {
 			name    string
 			k       *prfbasedkeyderivation.Key
 			wantKey key.Key
@@ -379,7 +410,18 @@ func TestDeriveKey_TestVectors(t *testing.T) {
 				k:       mustCreateKey(t, hkdfPRFKey.Parameters(), hkdfPRFKey, hmacSHA512ParamsNoPrefix, 0),
 				wantKey: mustCreateHMACKey(t, tv.wantKeyValue[:32], hmacSHA512ParamsNoPrefix, 0),
 			},
-		} {
+			{
+				name:    "HPKE_X_WING_TINK",
+				k:       mustCreateKey(t, hkdfPRFKey.Parameters(), hkdfPRFKey, hpkeXWingParamsTink, 1234),
+				wantKey: mustCreateHPKEPrivateKey(t, tv.wantKeyValue[:32], hpkeXWingParamsTink, 1234),
+			},
+			{
+				name:    "HPKE_X_WING_NO_PREFIX",
+				k:       mustCreateKey(t, hkdfPRFKey.Parameters(), hkdfPRFKey, hpkeXWingParamsNoPrefix, 0),
+				wantKey: mustCreateHPKEPrivateKey(t, tv.wantKeyValue[:32], hpkeXWingParamsNoPrefix, 0),
+			},
+		}
+		for _, tc := range testCases {
 			t.Run(tv.name+"_"+tc.name, func(t *testing.T) {
 				d, err := prfbasedkeyderivation.NewKeyDeriver(tc.k, internalapi.Token{})
 				if err != nil {

@@ -16,13 +16,13 @@ package keyderivers_test
 
 import (
 	"bytes"
-	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/aead/xchacha20poly1305"
 	"github.com/tink-crypto/tink-go/v2/daead/aessiv"
+	"github.com/tink-crypto/tink-go/v2/hybrid/hpke"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyderivation/internal/keyderivers"
@@ -97,6 +97,34 @@ func TestDeriveKey(t *testing.T) {
 	aes256SIVNoPrefixKey, err := aessiv.NewKey(secretdata.NewBytesFromData([]byte("01234567890123450123456789012345"), insecuresecretdataaccess.Token{}), 0, aes256SIVNoPrefixParams)
 	if err != nil {
 		t.Fatalf("aessiv.NewKey() err = %v, want nil", err)
+	}
+
+	// Hybrid HPKE X-Wing keys.
+	hpkeXWingParams, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeXWingKey, err := hpke.NewPrivateKey(secretdata.NewBytesFromData([]byte("01234567890123450123456789012345"), insecuresecretdataaccess.Token{}), 123, hpkeXWingParams)
+	if err != nil {
+		t.Fatalf("hpke.NewPrivateKey() err = %v, want nil", err)
+	}
+	hpkeXWingNoPrefixParams, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantNoPrefix,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeXWingNoPrefixKey, err := hpke.NewPrivateKey(secretdata.NewBytesFromData([]byte("01234567890123450123456789012345"), insecuresecretdataaccess.Token{}), 0, hpkeXWingNoPrefixParams)
+	if err != nil {
+		t.Fatalf("hpke.NewPrivateKey() err = %v, want nil", err)
 	}
 
 	// HMAC keys.
@@ -333,6 +361,27 @@ func TestDeriveKey(t *testing.T) {
 			idRequirement: 0,
 			randomBytes:   []byte("01234567890123450123456789012345"),
 			wantKey:       aes256SIVNoPrefixKey,
+		},
+		{
+			name:          "HPKE_X_WING",
+			params:        hpkeXWingParams,
+			idRequirement: 123,
+			randomBytes:   []byte("01234567890123450123456789012345"),
+			wantKey:       hpkeXWingKey,
+		},
+		{
+			name:          "HPKE_X_WING_longer_key_bytes",
+			params:        hpkeXWingParams,
+			idRequirement: 123,
+			randomBytes:   []byte("01234567890123450123456789012345ABCDEFGHIJKLMNOPQRSTUVWXYZ"),
+			wantKey:       hpkeXWingKey,
+		},
+		{
+			name:          "HPKE_X_WING_no_prefix",
+			params:        hpkeXWingNoPrefixParams,
+			idRequirement: 0,
+			randomBytes:   []byte("01234567890123450123456789012345"),
+			wantKey:       hpkeXWingNoPrefixKey,
 		},
 		{
 			name:          "HMACSHA256Tag128",
@@ -584,6 +633,61 @@ func TestDeriveKey_Failures(t *testing.T) {
 		t.Fatalf("ed25519.NewParameters() err = %v, want nil", err)
 	}
 
+	hpkeXWingParams, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeXWingNoPrefixParams, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantNoPrefix,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeX25519Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.DHKEM_X25519_HKDF_SHA256,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeP256Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.DHKEM_P256_HKDF_SHA256,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeMLKEM768Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.ML_KEM768,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeMLKEM1024Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.ML_KEM1024,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+
 	for _, tc := range []struct {
 		name            string
 		params          key.Parameters
@@ -633,6 +737,42 @@ func TestDeriveKey_Failures(t *testing.T) {
 			randomnessBytes: []byte("01234567890123450123456789012345"),
 		},
 		{
+			name:            "HPKE_X_WING_insufficient_random_bytes",
+			params:          hpkeXWingParams,
+			idRequirement:   123,
+			randomnessBytes: []byte("0123456789012345012345678901234"), // 1 byte short
+		},
+		{
+			name:            "HPKE_X_WING_invalid_ID_requirement",
+			params:          hpkeXWingNoPrefixParams,
+			idRequirement:   123,
+			randomnessBytes: []byte("01234567890123450123456789012345"),
+		},
+		{
+			name:            "HPKE_unsupported_KEM_X25519",
+			params:          hpkeX25519Params,
+			idRequirement:   123,
+			randomnessBytes: []byte("01234567890123450123456789012345"),
+		},
+		{
+			name:            "HPKE_unsupported_KEM_P256",
+			params:          hpkeP256Params,
+			idRequirement:   123,
+			randomnessBytes: []byte("01234567890123450123456789012345"),
+		},
+		{
+			name:            "HPKE_unsupported_KEM_ML_KEM768",
+			params:          hpkeMLKEM768Params,
+			idRequirement:   123,
+			randomnessBytes: []byte("0123456789012345012345678901234501234567890123450123456789012345"),
+		},
+		{
+			name:            "HPKE_unsupported_KEM_ML_KEM1024",
+			params:          hpkeMLKEM1024Params,
+			idRequirement:   123,
+			randomnessBytes: []byte("0123456789012345012345678901234501234567890123450123456789012345"),
+		},
+		{
 			name:            "HMAC insufficient random bytes",
 			params:          hmacSHA256Tag128Params,
 			idRequirement:   123,
@@ -678,59 +818,121 @@ func TestDeriveKey_Failures(t *testing.T) {
 }
 
 func TestCanDeriveKey(t *testing.T) {
+	hpkeMLKEM768Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.ML_KEM768,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeMLKEM1024Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.ML_KEM1024,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeX25519Params, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.DHKEM_X25519_HKDF_SHA256,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+	hpkeXWingParams, err := hpke.NewParameters(hpke.ParametersOpts{
+		KEMID:   hpke.X_WING,
+		KDFID:   hpke.HKDFSHA256,
+		AEADID:  hpke.AES256GCM,
+		Variant: hpke.VariantTink,
+	})
+	if err != nil {
+		t.Fatalf("hpke.NewParameters() err = %v, want nil", err)
+	}
+
 	for _, tc := range []struct {
-		name       string
-		paramsType reflect.Type
-		want       bool
+		name   string
+		params key.Parameters
+		want   bool
 	}{
 		{
-			name:       "AESGCM",
-			paramsType: reflect.TypeFor[*aesgcm.Parameters](),
-			want:       true,
+			name:   "AESGCM",
+			params: &aesgcm.Parameters{},
+			want:   true,
 		},
 		{
-			name:       "XCHACHA20POLY1305",
-			paramsType: reflect.TypeFor[*xchacha20poly1305.Parameters](),
-			want:       true,
+			name:   "XCHACHA20POLY1305",
+			params: &xchacha20poly1305.Parameters{},
+			want:   true,
 		},
 		{
-			name:       "AESSIV",
-			paramsType: reflect.TypeFor[*aessiv.Parameters](),
-			want:       true,
+			name:   "AESSIV",
+			params: &aessiv.Parameters{},
+			want:   true,
 		},
 		{
-			name:       "HMAC",
-			paramsType: reflect.TypeFor[*hmac.Parameters](),
-			want:       true,
+			name:   "HPKE_X_WING",
+			params: hpkeXWingParams,
+			want:   true,
 		},
 		{
-			name:       "HKDF-PRF",
-			paramsType: reflect.TypeFor[*hkdfprf.Parameters](),
-			want:       true,
+			name:   "HPKE_ML_KEM768_unsupported",
+			params: hpkeMLKEM768Params,
+			want:   false,
 		},
 		{
-			name:       "HMAC-PRF",
-			paramsType: reflect.TypeFor[*hmacprf.Parameters](),
-			want:       true,
+			name:   "HPKE_ML_KEM1024_unsupported",
+			params: hpkeMLKEM1024Params,
+			want:   false,
 		},
 		{
-			name:       "ED25519",
-			paramsType: reflect.TypeFor[*ed25519.Parameters](),
-			want:       true,
+			name:   "HPKE_X25519_unsupported",
+			params: hpkeX25519Params,
+			want:   false,
 		},
 		{
-			name:       "AESGCMHKDF",
-			paramsType: reflect.TypeFor[*aesgcmhkdf.Parameters](),
-			want:       true,
+			name:   "HMAC",
+			params: &hmac.Parameters{},
+			want:   true,
 		},
 		{
-			name:       "invalid parameters type",
-			paramsType: reflect.TypeFor[*stubParams](),
-			want:       false,
+			name:   "HKDF-PRF",
+			params: &hkdfprf.Parameters{},
+			want:   true,
+		},
+		{
+			name:   "HMAC-PRF",
+			params: &hmacprf.Parameters{},
+			want:   true,
+		},
+		{
+			name:   "ED25519",
+			params: &ed25519.Parameters{},
+			want:   true,
+		},
+		{
+			name:   "AESGCMHKDF",
+			params: &aesgcmhkdf.Parameters{},
+			want:   true,
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+			want:   false,
+		},
+		{
+			name:   "invalid parameters type",
+			params: &stubParams{},
+			want:   false,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := keyderivers.CanDeriveKey(tc.paramsType); got != tc.want {
+			if got := keyderivers.CanDeriveKey(tc.params); got != tc.want {
 				t.Errorf("keyderivers.CanDeriveKey() = %v, want %v", got, tc.want)
 			}
 		})

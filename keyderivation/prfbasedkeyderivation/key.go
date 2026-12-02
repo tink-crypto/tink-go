@@ -16,7 +16,6 @@ package prfbasedkeyderivation
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -118,7 +117,7 @@ func createKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 	}
 
 	// We reject key templates for which we cannot derive a key.
-	if !keyderivers.CanDeriveKey(reflect.TypeOf(prfbasedKeyDerivationParams.DerivedKeyParameters())) {
+	if !keyderivers.CanDeriveKey(prfbasedKeyDerivationParams.DerivedKeyParameters()) {
 		return nil, fmt.Errorf("PRF key parameters are not supported: %T", prfbasedKeyDerivationParams.DerivedKeyParameters())
 	}
 
