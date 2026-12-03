@@ -47,10 +47,16 @@ func TestConfigV0MACFailsIfKeyNotSignerOrVerifier(t *testing.T) {
 	}
 	aesGCMKey, err := aesgcm.NewKey(secretdata.NewBytesFromData([]byte("01234567890123456789012345678901"), insecuresecretdataaccess.Token{}), 0, aesGCMParams)
 	if err != nil {
-		t.Fatalf(" aescmac.NewKey() err=%v, want nil", err)
+		t.Fatalf("aesgcm.NewKey() err = %v, want nil", err)
 	}
-	if _, err := configV0.LegacyPrimitiveFromKey(aesGCMKey, internalapi.Token{}); err == nil {
-		t.Errorf("configV0.LegacyPrimitiveFromKey() err=nil, want error")
+	if _, err := configV0.PrimitiveFromKey(aesGCMKey, reflect.TypeFor[tink.Signer](), internalapi.Token{}); err == nil {
+		t.Errorf("configV0.PrimitiveFromKey(aesGCMKey, %v) err = nil, want error", reflect.TypeFor[tink.Signer]())
+	}
+	if _, err := configV0.PrimitiveFromKey(aesGCMKey, reflect.TypeFor[tink.Verifier](), internalapi.Token{}); err == nil {
+		t.Errorf("configV0.PrimitiveFromKey(aesGCMKey, %v) err = nil, want error", reflect.TypeFor[tink.Verifier]())
+	}
+	if _, err := configV0.PrimitiveFromKey(aesGCMKey, reflect.TypeFor[tink.AEAD](), internalapi.Token{}); err == nil {
+		t.Errorf("configV0.PrimitiveFromKey(aesGCMKey, %v) err = nil, want error", reflect.TypeFor[tink.AEAD]())
 	}
 }
 
@@ -153,9 +159,9 @@ func TestConfigV0Signer(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			primitive, err := configV0.LegacyPrimitiveFromKey(test.key, internalapi.Token{})
+			primitive, err := configV0.PrimitiveFromKey(test.key, reflect.TypeFor[tink.Signer](), internalapi.Token{})
 			if err != nil {
-				t.Fatalf("configV0.LegacyPrimitiveFromKey() err = %v, want nil", err)
+				t.Fatalf("configV0.PrimitiveFromKey(%T, %v) err = %v, want nil", test.key, reflect.TypeFor[tink.Signer](), err)
 			}
 			signer, ok := primitive.(tink.Signer)
 			if !ok {
@@ -174,9 +180,9 @@ func TestConfigV0Signer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("privKey.PublicKey() err = %v, want nil", err)
 			}
-			primitive, err = configV0.LegacyPrimitiveFromKey(pubKey, internalapi.Token{})
+			primitive, err = configV0.PrimitiveFromKey(pubKey, reflect.TypeFor[tink.Verifier](), internalapi.Token{})
 			if err != nil {
-				t.Fatalf("configV0.LegacyPrimitiveFromKey() err = %v, want nil", err)
+				t.Fatalf("configV0.PrimitiveFromKey(%T, %v) err = %v, want nil", pubKey, reflect.TypeFor[tink.Verifier](), err)
 			}
 			verifier, ok := primitive.(tink.Verifier)
 			if !ok {

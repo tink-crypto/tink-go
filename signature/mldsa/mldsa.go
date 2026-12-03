@@ -18,7 +18,6 @@ package mldsa
 
 import (
 	"fmt"
-	"reflect"
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
@@ -28,6 +27,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	mldsapb "github.com/tink-crypto/tink-go/v2/proto/ml_dsa_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -69,10 +69,10 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(signerTypeURL, &parametersParser{}); err != nil {
 		panic(fmt.Sprintf("mldsa.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*PublicKey](verifierConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*PublicKey, tink.Verifier](verifierConstructor); err != nil {
 		panic(fmt.Sprintf("mldsa.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*PrivateKey](signerConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*PrivateKey, tink.Signer](signerConstructor); err != nil {
 		panic(fmt.Sprintf("mldsa.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createPrivateKey); err != nil {
@@ -85,8 +85,8 @@ func init() {
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*PrivateKey](), signerConstructor, t); err != nil {
+	if err := config.AddPrimitiveConstructor[*PrivateKey, tink.Signer](c, signerConstructor, t); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*PublicKey](), verifierConstructor, t)
+	return config.AddPrimitiveConstructor[*PublicKey, tink.Verifier](c, verifierConstructor, t)
 }

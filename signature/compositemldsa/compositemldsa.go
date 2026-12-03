@@ -22,6 +22,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
 func init() {
@@ -43,10 +44,10 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(signerTypeURL, &parametersParser{}); err != nil {
 		panic(fmt.Sprintf("compositemldsa.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*PublicKey](verifierConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*PublicKey, tink.Verifier](verifierConstructor); err != nil {
 		panic(fmt.Sprintf("compositemldsa.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*PrivateKey](signerConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*PrivateKey, tink.Signer](signerConstructor); err != nil {
 		panic(fmt.Sprintf("compositemldsa.init() failed: %v", err))
 	}
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createPrivateKey); err != nil {

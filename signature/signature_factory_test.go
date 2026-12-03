@@ -17,7 +17,6 @@ package signature_test
 import (
 	"bytes"
 	"fmt"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -637,9 +636,21 @@ func (s *stubPrivateKeyParser) ParseKey(serialization *protoserialization.KeySer
 	}, nil
 }
 
+func mustRegisterPrimitiveConstructors(t *testing.T) {
+	t.Helper()
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubPrivateKey, tink.Signer](func(key key.Key) (any, error) { return &stubFullSigner{}, nil }); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*stubPrivateKey, tink.Signer]() err = %v, want nil", err)
+	}
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubPublicKey, tink.Verifier](func(key key.Key) (any, error) { return &stubFullVerifier{}, nil }); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor[*stubPublicKey, tink.Verifier]() err = %v, want nil", err)
+	}
+	t.Cleanup(func() {
+		primitiveregistry.UnregisterPrimitiveConstructor[*stubPrivateKey, tink.Signer]()
+		primitiveregistry.UnregisterPrimitiveConstructor[*stubPublicKey, tink.Verifier]()
+	})
+}
+
 func TestPrimitiveFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubPrivateKey]()
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubPublicKey]()
 	defer protoserialization.UnregisterKeyParser(stubPublicKeyURL)
 	defer protoserialization.UnregisterKeyParser(stubPrivateKeyURL)
 	defer protoserialization.UnregisterKeySerializer[*stubPrivateKey]()
@@ -659,14 +670,7 @@ func TestPrimitiveFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
 	}
 	// Register primitive constructors to make sure that the factory uses full
 	// primitives.
-	signerConstructor := func(key key.Key) (any, error) { return &stubFullSigner{}, nil }
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubPrivateKey](signerConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-	verifierConstructor := func(key key.Key) (any, error) { return &stubFullVerifier{}, nil }
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubPublicKey](verifierConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
+	mustRegisterPrimitiveConstructors(t)
 
 	km := keyset.NewManager()
 	keyID, err := km.AddKey(&stubPrivateKey{
@@ -879,11 +883,11 @@ func TestNewWithConfig(t *testing.T) {
 	verifierConstructor := func(key key.Key) (any, error) { return &stubFullVerifier{}, nil }
 
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubPrivateKey](), signerConstructor, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubPrivateKey, tink.Signer](configBuilder, signerConstructor, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor[*stubPrivateKey, tink.Signer]() err = %v, want nil", err)
 	}
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubPublicKey](), verifierConstructor, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubPublicKey, tink.Verifier](configBuilder, verifierConstructor, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor[*stubPublicKey, tink.Verifier]() err = %v, want nil", err)
 	}
 	config := configBuilder.Build()
 
