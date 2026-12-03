@@ -16,6 +16,7 @@ package signprehashconfig_test
 
 import (
 	"encoding/hex"
+	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
@@ -30,7 +31,7 @@ const (
 	privKey65SeedHex = "7C9935A0B07694AA0C6D10E4DB6B1ADD2FD81A25CCB148032DCD739936737F2D"
 )
 
-func TestV0ConfigLegacyPrimitiveFromKey(t *testing.T) {
+func TestV0ConfigPrimitiveFromKey(t *testing.T) {
 	c := signprehashconfig.V0()
 
 	params, err := tinkmldsa.NewParameters(tinkmldsa.MLDSA65, tinkmldsa.VariantNoPrefixWithPrehashID)
@@ -53,19 +54,19 @@ func TestV0ConfigLegacyPrimitiveFromKey(t *testing.T) {
 		t.Fatalf("privKey.PublicKey() err = %v, want nil", err)
 	}
 
-	// 1. LegacyPrimitiveFromKey for PrehashSigner
-	signerPrimitive, err := c.LegacyPrimitiveFromKey(privKey, internalapi.Token{})
+	// 1. PrimitiveFromKey for PrehashSigner
+	signerPrimitive, err := c.PrimitiveFromKey(privKey, reflect.TypeFor[tink.PrehashSigner](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("c.LegacyPrimitiveFromKey(privKey) err = %v, want nil", err)
+		t.Fatalf("c.PrimitiveFromKey(privKey) err = %v, want nil", err)
 	}
 	if _, ok := signerPrimitive.(tink.PrehashSigner); !ok {
 		t.Errorf("signerPrimitive is %T, want tink.PrehashSigner", signerPrimitive)
 	}
 
-	// 2. LegacyPrimitiveFromKey for Prehash
-	prehashPrimitive, err := c.LegacyPrimitiveFromKey(pubKey, internalapi.Token{})
+	// 2. PrimitiveFromKey for Prehash
+	prehashPrimitive, err := c.PrimitiveFromKey(pubKey, reflect.TypeFor[tink.Prehash](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("c.LegacyPrimitiveFromKey(pubKey) err = %v, want nil", err)
+		t.Fatalf("c.PrimitiveFromKey(pubKey) err = %v, want nil", err)
 	}
 	if _, ok := prehashPrimitive.(tink.Prehash); !ok {
 		t.Errorf("prehashPrimitive is %T, want tink.Prehash", prehashPrimitive)

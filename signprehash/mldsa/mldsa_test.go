@@ -16,6 +16,7 @@ package mldsa_test
 
 import (
 	"encoding/hex"
+	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
@@ -56,17 +57,17 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 		t.Fatalf("privKey.PublicKey() err = %v, want nil", err)
 	}
 
-	signerPrimitive, err := c.LegacyPrimitiveFromKey(privKey, internalapi.Token{})
+	signerPrimitive, err := c.PrimitiveFromKey(privKey, reflect.TypeFor[tink.PrehashSigner](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("c.LegacyPrimitiveFromKey(privKey) err = %v, want nil", err)
+		t.Fatalf("c.PrimitiveFromKey(privKey) err = %v, want nil", err)
 	}
 	if _, ok := signerPrimitive.(tink.PrehashSigner); !ok {
 		t.Errorf("signerPrimitive is %T, want tink.PrehashSigner", signerPrimitive)
 	}
 
-	prehashPrimitive, err := c.LegacyPrimitiveFromKey(pubKey, internalapi.Token{})
+	prehashPrimitive, err := c.PrimitiveFromKey(pubKey, reflect.TypeFor[tink.Prehash](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("c.LegacyPrimitiveFromKey(pubKey) err = %v, want nil", err)
+		t.Fatalf("c.PrimitiveFromKey(pubKey) err = %v, want nil", err)
 	}
 	if _, ok := prehashPrimitive.(tink.Prehash); !ok {
 		t.Errorf("prehashPrimitive is %T, want tink.Prehash", prehashPrimitive)

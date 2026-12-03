@@ -16,26 +16,17 @@
 package mldsa
 
 import (
-	"reflect"
-
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	tinkmldsa "github.com/tink-crypto/tink-go/v2/signature/mldsa"
+	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
 // RegisterPrimitiveConstructor registers primitive constructors for ML-DSA
 // prehash signing primitives.
 func RegisterPrimitiveConstructor(c *config.Builder, token internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(
-		reflect.TypeFor[*tinkmldsa.PrivateKey](),
-		prehashSignerConstructor,
-		token,
-	); err != nil {
+	if err := config.AddPrimitiveConstructor[*tinkmldsa.PrivateKey, tink.PrehashSigner](c, prehashSignerConstructor, token); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(
-		reflect.TypeFor[*tinkmldsa.PublicKey](),
-		prehashConstructor,
-		token,
-	)
+	return config.AddPrimitiveConstructor[*tinkmldsa.PublicKey, tink.Prehash](c, prehashConstructor, token)
 }
