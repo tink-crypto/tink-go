@@ -16,7 +16,6 @@ package prf
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
@@ -56,7 +55,7 @@ func hmacPRFPrimitiveConstructor(key key.Key) (any, error) {
 //
 // It is *NOT* part of the public API.
 func RegisterAESCMACPRFPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*aescmacprf.Key](), aesCMACPRFPrimitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*aescmacprf.Key, PRF](c, aesCMACPRFPrimitiveConstructor, t)
 }
 
 // RegisterHKDFPRFPrimitiveConstructor registers the HKDF PRF primitive constructor
@@ -64,7 +63,7 @@ func RegisterAESCMACPRFPrimitiveConstructor(c *config.Builder, t internalapi.Tok
 //
 // It is *NOT* part of the public API.
 func RegisterHKDFPRFPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*hkdfprf.Key](), hkdfPRFPrimitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*hkdfprf.Key, PRF](c, hkdfPRFPrimitiveConstructor, t)
 }
 
 // RegisterHMACPRFPrimitiveConstructor registers the HMAC PRF primitive constructor
@@ -72,17 +71,17 @@ func RegisterHKDFPRFPrimitiveConstructor(c *config.Builder, t internalapi.Token)
 //
 // It is *NOT* part of the public API.
 func RegisterHMACPRFPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*hmacprf.Key](), hmacPRFPrimitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*hmacprf.Key, PRF](c, hmacPRFPrimitiveConstructor, t)
 }
 
 func init() {
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*aescmacprf.Key](aesCMACPRFPrimitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*aescmacprf.Key, PRF](aesCMACPRFPrimitiveConstructor); err != nil {
 		panic(fmt.Sprintf("prf.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*hkdfprf.Key](hkdfPRFPrimitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*hkdfprf.Key, PRF](hkdfPRFPrimitiveConstructor); err != nil {
 		panic(fmt.Sprintf("prf.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*hmacprf.Key](hmacPRFPrimitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*hmacprf.Key, PRF](hmacPRFPrimitiveConstructor); err != nil {
 		panic(fmt.Sprintf("prf.init() failed: %v", err))
 	}
 }

@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -506,8 +505,8 @@ func TestNewWithConfig(t *testing.T) {
 	}
 
 	configBuilder := config.NewBuilder()
-	if err := configBuilder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubKey](), func(key key.Key) (any, error) { return &stubFullPRF{}, nil }, internalapi.Token{}); err != nil {
-		t.Fatalf("configBuilder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubKey, prf.PRF](configBuilder, func(key key.Key) (any, error) { return &stubFullPRF{}, nil }, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	config := configBuilder.Build()
 

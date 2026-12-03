@@ -17,6 +17,7 @@ package prf_test
 import (
 	"bytes"
 	"encoding/hex"
+	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
@@ -137,18 +138,19 @@ func TestRegisterPrimitiveConstructors(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			prfType := reflect.TypeFor[prf.PRF]()
 			configWithout := mustBuildConfig(t)
-			if _, err := configWithout.LegacyPrimitiveFromKey(tc.key, internalapi.Token{}); err == nil {
-				t.Fatalf("configWithout.LegacyPrimitiveFromKey(%T) err = nil, want error", tc.key)
+			if _, err := configWithout.PrimitiveFromKey(tc.key, prfType, internalapi.Token{}); err == nil {
+				t.Fatalf("configWithout.PrimitiveFromKey(%T, %v) err = nil, want error", tc.key, prfType)
 			}
 			configWith := mustBuildConfig(t, tc.register)
-			primitive, err := configWith.LegacyPrimitiveFromKey(tc.key, internalapi.Token{})
+			primitive, err := configWith.PrimitiveFromKey(tc.key, prfType, internalapi.Token{})
 			if err != nil {
-				t.Fatalf("configWith.LegacyPrimitiveFromKey(%T) err = %v, want nil", tc.key, err)
+				t.Fatalf("configWith.PrimitiveFromKey(%T, %v) err = %v, want nil", tc.key, prfType, err)
 			}
 			p, ok := primitive.(prf.PRF)
 			if !ok {
-				t.Fatalf("configWith.LegacyPrimitiveFromKey(%T) returned type %T, want prf.PRF", tc.key, primitive)
+				t.Fatalf("configWith.PrimitiveFromKey(%T, %v) returned type %T, want prf.PRF", tc.key, prfType, primitive)
 			}
 			got, err := p.ComputePRF(tc.data, uint32(len(tc.want)))
 			if err != nil {
@@ -216,13 +218,14 @@ func TestRegisterPrimitiveConstructorPrimitivesFromGlobalRegistry(t *testing.T) 
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			primitive, err := primitiveregistry.LegacyPrimitiveFromKey(tc.key)
+			prfType := reflect.TypeFor[prf.PRF]()
+			primitive, err := primitiveregistry.PrimitiveFromKey(tc.key, prfType)
 			if err != nil {
-				t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%T) err = %v, want nil", tc.key, err)
+				t.Fatalf("primitiveregistry.PrimitiveFromKey(%T, %v) err = %v, want nil", tc.key, prfType, err)
 			}
 			p, ok := primitive.(prf.PRF)
 			if !ok {
-				t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%T) returned type %T, want prf.PRF", tc.key, primitive)
+				t.Fatalf("primitiveregistry.PrimitiveFromKey(%T, %v) returned type %T, want prf.PRF", tc.key, prfType, primitive)
 			}
 			got, err := p.ComputePRF(tc.data, uint32(len(tc.want)))
 			if err != nil {
