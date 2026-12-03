@@ -15,8 +15,6 @@
 package jwt
 
 import (
-	"reflect"
-
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtecdsa"
@@ -30,45 +28,45 @@ import (
 // to the provided config.
 // It is not part of Tink's public API.
 func RegisterJWTHMACPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwthmac.Key](), createJWTHMAC, t)
+	return config.AddPrimitiveConstructor[*jwthmac.Key, MAC](c, createJWTHMAC, t)
 }
 
 // RegisterJWTECDSAPrimitiveConstructor registers the JWT Signature primitive constructors
 // to the provided config.
 // It is not part of Tink's public API.
 func RegisterJWTECDSAPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtecdsa.PublicKey](), createJWTECDSAVerifier, t); err != nil {
+	if err := config.AddPrimitiveConstructor[*jwtecdsa.PublicKey, Verifier](c, createJWTECDSAVerifier, t); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtecdsa.PrivateKey](), createJWTECDSASigner, t)
+	return config.AddPrimitiveConstructor[*jwtecdsa.PrivateKey, Signer](c, createJWTECDSASigner, t)
 }
 
 // RegisterJWTRSASSAPKCS1PrimitiveConstructor registers the JWT Signature primitive constructors
 // to the provided config.
 // It is not part of Tink's public API.
 func RegisterJWTRSASSAPKCS1PrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtrsassapkcs1.PublicKey](), createJWTRSASSAPKCS1Verifier, t); err != nil {
+	if err := config.AddPrimitiveConstructor[*jwtrsassapkcs1.PublicKey, Verifier](c, createJWTRSASSAPKCS1Verifier, t); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtrsassapkcs1.PrivateKey](), createJWTRSASSAPKCS1Signer, t)
+	return config.AddPrimitiveConstructor[*jwtrsassapkcs1.PrivateKey, Signer](c, createJWTRSASSAPKCS1Signer, t)
 }
 
 // RegisterJWTRSASSAPSSPrimitiveConstructor registers the JWT Signature primitive constructors
 // to the provided config.
 // It is not part of Tink's public API.
 func RegisterJWTRSASSAPSSPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtrsassapss.PublicKey](), createJWTRSASSAPSSVerifier, t); err != nil {
+	if err := config.AddPrimitiveConstructor[*jwtrsassapss.PublicKey, Verifier](c, createJWTRSASSAPSSVerifier, t); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtrsassapss.PrivateKey](), createJWTRSASSAPSSSigner, t)
+	return config.AddPrimitiveConstructor[*jwtrsassapss.PrivateKey, Signer](c, createJWTRSASSAPSSSigner, t)
 }
 
 // RegisterJWTMLDSAPrimitiveConstructor registers the JWT Signature primitive constructors
 // to the provided config.
 // It is not part of Tink's public API.
 func RegisterJWTMLDSAPrimitiveConstructor(c *config.Builder, t internalapi.Token) error {
-	if err := c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtmldsa.PublicKey](), createJWTMLDSAVerifier, t); err != nil {
+	if err := config.AddPrimitiveConstructor[*jwtmldsa.PublicKey, Verifier](c, createJWTMLDSAVerifier, t); err != nil {
 		return err
 	}
-	return c.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*jwtmldsa.PrivateKey](), createJWTMLDSASigner, t)
+	return config.AddPrimitiveConstructor[*jwtmldsa.PrivateKey, Signer](c, createJWTMLDSASigner, t)
 }

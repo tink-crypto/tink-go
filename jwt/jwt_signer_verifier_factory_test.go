@@ -20,7 +20,6 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"fmt"
-	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -778,19 +777,19 @@ func TestPrimitiveFactoryUsesFullPrimitiveIfRegistered(t *testing.T) {
 
 	// Register primitive constructors to make sure that the factory uses full
 	// primitives.
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubPrivateKey]()
-	defer primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubPublicKey]()
+	defer primitiveregistry.UnregisterPrimitiveConstructor[*stubPrivateKey, jwt.Signer]()
+	defer primitiveregistry.UnregisterPrimitiveConstructor[*stubPublicKey, jwt.Verifier]()
 
 	signerConstructor := func(key key.Key) (any, error) {
 		kid := "AQIDBA" // for 0x01020304
 		return &stubFullSigner{&kid}, nil
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubPrivateKey](signerConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubPrivateKey, jwt.Signer](signerConstructor); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
 	verifierConstructor := func(key key.Key) (any, error) { return &stubFullVerifier{}, nil }
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubPublicKey](verifierConstructor); err != nil {
-		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubPublicKey, jwt.Verifier](verifierConstructor); err != nil {
+		t.Fatalf("primitiveregistry.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
 
 	km := keyset.NewManager()
@@ -945,8 +944,8 @@ func TestNewSignerWithConfig(t *testing.T) {
 		return &stubFullSigner{&kid}, nil
 	}
 	builderWithFullPrimitive := config.NewBuilder()
-	if err := builderWithFullPrimitive.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubPrivateKey](), signerConstructor, internalapi.Token{}); err != nil {
-		t.Fatalf("builderWithFullPrimitive.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubPrivateKey, jwt.Signer](builderWithFullPrimitive, signerConstructor, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	configWithFullPrimitive := builderWithFullPrimitive.Build()
 
@@ -1053,8 +1052,8 @@ func TestNewVerifierWithConfig(t *testing.T) {
 		return &stubFullVerifier{}, nil
 	}
 	builderWithFullPrimitive := config.NewBuilder()
-	if err := builderWithFullPrimitive.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*stubPublicKey](), verifierConstructor, internalapi.Token{}); err != nil {
-		t.Fatalf("builderWithFullPrimitive.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
+	if err := config.AddPrimitiveConstructor[*stubPublicKey, jwt.Verifier](builderWithFullPrimitive, verifierConstructor, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor() err = %v, want nil", err)
 	}
 	configWithFullPrimitive := builderWithFullPrimitive.Build()
 
