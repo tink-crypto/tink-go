@@ -17,6 +17,7 @@ package aesgcmhkdf_test
 import (
 	"bytes"
 	"io"
+	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -330,13 +331,13 @@ func TestKeyCreator(t *testing.T) {
 	}
 
 	config := &registryconfig.RegistryConfig{}
-	p, err := config.LegacyPrimitiveFromKey(key, internalapi.Token{})
+	p, err := config.PrimitiveFromKey(key, reflect.TypeFor[tink.StreamingAEAD](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey(%v, %v) err = %v, want nil", key, internalapi.Token{}, err)
+		t.Fatalf("config.PrimitiveFromKey() err = %v, want nil", err)
 	}
 	streamingAEAD, ok := p.(tink.StreamingAEAD)
 	if !ok {
-		t.Errorf("config.LegacyPrimitiveFromKey(%v, %v) did not return a AESCTRHMAC primitive", key, internalapi.Token{})
+		t.Errorf("config.PrimitiveFromKey() = %T, want tink.StreamingAEAD", p)
 	}
 
 	// Encrypt and decrypt some data.

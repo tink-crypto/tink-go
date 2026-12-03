@@ -23,9 +23,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/mac"
+	"github.com/tink-crypto/tink-go/v2/streamingaead/aesctrhmac"
+	"github.com/tink-crypto/tink-go/v2/streamingaead/aesgcmhkdf"
 	"github.com/tink-crypto/tink-go/v2/streamingaead"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testkeyset"
@@ -220,16 +223,56 @@ func TestFactoryWithKeysetWithTinkKeys(t *testing.T) {
 }
 
 func TestNewWithConfig(t *testing.T) {
-	handle, err := keyset.NewHandle(streamingaead.AES128GCMHKDF4KBKeyTemplate())
-	if err != nil {
-		t.Fatalf("keyset.NewHandle(streamingaead.AES128GCMHKDF4KBKeyTemplate()) err = %v, want nil", err)
+	b := config.NewBuilder()
+	if err := aesgcmhkdf.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
+		t.Fatalf("aesgcmhkdf.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
-	sa, err := streamingaead.NewWithConfig(handle, &registryconfig.RegistryConfig{})
-	if err != nil {
-		t.Fatalf("streamingaead.NewWithConfig(handle, &registryconfig.RegistryConfig{}) err = %v, want nil", err)
+	if err := aesctrhmac.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
+		t.Fatalf("aesctrhmac.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
-	if err := validateFactoryCipher(sa, sa); err != nil {
-		t.Errorf("invalid cipher: %s", err)
+	cfg := b.Build()
+
+	tests := []struct {
+		name     string
+		template *tinkpb.KeyTemplate
+		cfg      keyset.PrimitivesConfig
+	}{
+		{
+			name:     "registry_config_aes_gcm_hkdf",
+			template: streamingaead.AES128GCMHKDF4KBKeyTemplate(),
+			cfg:      &registryconfig.RegistryConfig{},
+		},
+		{
+			name:     "registry_config_aes_ctr_hmac",
+			template: streamingaead.AES128CTRHMACSHA256Segment4KBKeyTemplate(),
+			cfg:      &registryconfig.RegistryConfig{},
+		},
+		{
+			name:     "custom_config_aes_gcm_hkdf",
+			template: streamingaead.AES128GCMHKDF4KBKeyTemplate(),
+			cfg:      &cfg,
+		},
+		{
+			name:     "custom_config_aes_ctr_hmac",
+			template: streamingaead.AES128CTRHMACSHA256Segment4KBKeyTemplate(),
+			cfg:      &cfg,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			handle, err := keyset.NewHandle(tc.template)
+			if err != nil {
+				t.Fatalf("keyset.NewHandle(%s) err = %v, want nil", tc.name, err)
+			}
+			sa, err := streamingaead.NewWithConfig(handle, tc.cfg)
+			if err != nil {
+				t.Fatalf("streamingaead.NewWithConfig(handle, %T) for %s err = %v, want nil", tc.cfg, tc.name, err)
+			}
+			if err := validateFactoryCipher(sa, sa); err != nil {
+				t.Errorf("validateFactoryCipher(sa, sa) for %s err = %v, want nil", tc.name, err)
+			}
+		})
 	}
 }
 
