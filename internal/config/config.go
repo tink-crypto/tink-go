@@ -29,11 +29,15 @@ type index struct {
 	primitiveType reflect.Type
 }
 
-// Config keeps a collection of functions that create a primitive from
-// [key.Key].
+// Config keeps a collection of functions for creating primitives from keys and
+// creating keys from parameters.
+//
+// A Config returned by [Builder.Build] is immutable and safe for concurrent
+// use.
 type Config struct {
 	legacyPrimitiveConstructors map[reflect.Type]func(key key.Key) (any, error)
 	primitiveConstructors       map[index]func(key key.Key) (any, error)
+	keyCreators                 map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error)
 }
 
 // LegacyPrimitiveFromKey creates a primitive from the given [key.Key]. Returns an
@@ -63,8 +67,26 @@ func (c *Config) PrimitiveFromKey(k key.Key, primitiveType reflect.Type, _ inter
 	return creator(k)
 }
 
-// Builder keeps a collection of functions that create a primitive from
-// [key.Key].
+// KeyFromParameters creates a new [key.Key] from params with idRequirement.
+//
+// It returns an error if params is nil or if no key creator is registered for
+// the concrete type of params.
+func (c *Config) KeyFromParameters(params key.Parameters, idRequirement uint32, _ internalapi.Token) (key.Key, error) {
+	if params == nil {
+		return nil, fmt.Errorf("KeyFromParameters: params must be non-nil")
+	}
+	paramsType := reflect.TypeOf(params)
+	creator, ok := c.keyCreators[paramsType]
+	if !ok {
+		return nil, fmt.Errorf("KeyFromParameters: no key creator for parameters %v registered", paramsType)
+	}
+	return creator(params, idRequirement)
+}
+
+// Builder constructs a [Config].
+//
+// The zero value of Builder is an empty builder ready to use. Builder is not
+// safe for concurrent use.
 type Builder struct {
 	config Config
 }
@@ -79,6 +101,9 @@ type Builder struct {
 func (b *Builder) RegisterLegacyPrimitiveConstructor(keyType reflect.Type, constructor func(key key.Key) (any, error), _ internalapi.Token) error {
 	if _, ok := b.config.legacyPrimitiveConstructors[keyType]; ok {
 		return fmt.Errorf("RegisterLegacyPrimitiveConstructor: attempt to register a different primitive constructor for the same key type %v", keyType)
+	}
+	if b.config.legacyPrimitiveConstructors == nil {
+		b.config.legacyPrimitiveConstructors = make(map[reflect.Type]func(key key.Key) (any, error))
 	}
 	b.config.legacyPrimitiveConstructors[keyType] = constructor
 	return nil
@@ -102,17 +127,45 @@ func AddPrimitiveConstructor[K key.Key, P any](b *Builder, constructor func(key 
 	if _, ok := b.config.primitiveConstructors[idx]; ok {
 		return fmt.Errorf("AddPrimitiveConstructor: attempt to register a different primitive constructor for the same (key, primitive) pair (%v, %v)", idx.keyType, idx.primitiveType)
 	}
+	if b.config.primitiveConstructors == nil {
+		b.config.primitiveConstructors = make(map[index]func(key key.Key) (any, error))
+	}
 	b.config.primitiveConstructors[idx] = constructor
+	return nil
+}
+
+// AddKeyCreator adds a key creator for parameters of type P to b. Not
+// thread-safe.
+//
+// Returns an error if b or creator is nil, or if a key creator for P is
+// already registered (no matter whether it's the same object or different,
+// since creators are of type [Func] and they are never considered equal in Go
+// unless they are nil).
+//
+// TODO: b/590373716 - Make this a generic method on [Builder] once Tink requires
+// Go 1.27, which supports type parameters on methods.
+func AddKeyCreator[P key.Parameters](b *Builder, creator func(params key.Parameters, idRequirement uint32) (key.Key, error), _ internalapi.Token) error {
+	if b == nil || creator == nil {
+		return fmt.Errorf("AddKeyCreator: builder and creator must be non-nil")
+	}
+	paramsType := reflect.TypeFor[P]()
+	if _, ok := b.config.keyCreators[paramsType]; ok {
+		return fmt.Errorf("AddKeyCreator: attempt to register a different key creator for the same parameters type %v", paramsType)
+	}
+	if b.config.keyCreators == nil {
+		b.config.keyCreators = make(map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error))
+	}
+	b.config.keyCreators[paramsType] = creator
 	return nil
 }
 
 // Build creates a [Config] from the [Builder].
 func (b *Builder) Build() Config {
-	c := Config{
+	return Config{
 		legacyPrimitiveConstructors: maps.Clone(b.config.legacyPrimitiveConstructors),
 		primitiveConstructors:       maps.Clone(b.config.primitiveConstructors),
+		keyCreators:                 maps.Clone(b.config.keyCreators),
 	}
-	return c
 }
 
 // NewBuilder creates an empty [Builder].
@@ -121,6 +174,7 @@ func NewBuilder() *Builder {
 		config: Config{
 			legacyPrimitiveConstructors: map[reflect.Type]func(key key.Key) (any, error){},
 			primitiveConstructors:       map[index]func(key key.Key) (any, error){},
+			keyCreators:                 map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error){},
 		},
 	}
 }
