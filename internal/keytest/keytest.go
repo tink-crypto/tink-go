@@ -17,7 +17,6 @@ package keytest
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
@@ -25,12 +24,13 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
 // RegisterPrimitiveConstructor accepts a config object and registers the
 // keytest primitive constructor to the provided config.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	return b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*Key](), primitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*Key, tink.AEAD](b, primitiveConstructor, t)
 }
 
 func init() {
@@ -40,7 +40,7 @@ func init() {
 	if err := keygenregistry.RegisterKeyCreator[*AsymmetricParameters](createPrivateKey); err != nil {
 		panic(fmt.Sprintf("keytest.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*Key](primitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*Key, tink.AEAD](primitiveConstructor); err != nil {
 		panic(fmt.Sprintf("keytest.init() failed: %v", err))
 	}
 	if err := protoserialization.RegisterKeySerializer[*Key](&keySerializer{}); err != nil {

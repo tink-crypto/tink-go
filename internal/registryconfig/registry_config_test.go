@@ -81,19 +81,27 @@ func mustCreateFallbackProtoKey(t *testing.T, keyData *tinkpb.KeyData) key.Key {
 }
 
 func TestLegacyPrimitiveFromKey(t *testing.T) {
-	keyset := mustCreateTestKeysetHandle(t)
-	entry, err := keyset.Entry(0)
-	if err != nil {
-		t.Fatalf("keyset.Entry() err = %v, want nil", err)
+	t.Cleanup(primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubKey])
+	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey](func(k key.Key) (any, error) {
+		id, _ := k.IDRequirement()
+		return &stubPrimitive{ID: id}, nil
+	}); err != nil {
+		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey]() err = %v, want nil", err)
 	}
 
 	registryConfig := &registryconfig.RegistryConfig{}
-	p, err := registryConfig.LegacyPrimitiveFromKey(entry.Key(), internalapi.Token{})
+	k := &stubKey{}
+	p, err := registryConfig.LegacyPrimitiveFromKey(k, internalapi.Token{})
 	if err != nil {
-		t.Errorf("registryConfig.LegacyPrimitiveFromKey() err = %v, want nil", err)
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) err = %v, want nil", k, err)
 	}
-	if _, ok := p.(tink.AEAD); !ok {
-		t.Errorf("p is not of type tink.AEAD; got %T", p)
+	got, ok := p.(*stubPrimitive)
+	if !ok {
+		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) = %T, want *stubPrimitive", k, p)
+	}
+	want := &stubPrimitive{ID: 123}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("registryConfig.LegacyPrimitiveFromKey(%v) returned unexpected diff (-want +got):\n%s", k, diff)
 	}
 }
 
@@ -178,6 +186,28 @@ type stubPrimitive struct {
 	ID uint32
 }
 
+func TestPrimitiveFromKey(t *testing.T) {
+	ks := mustCreateTestKeysetHandle(t)
+	entry, err := ks.Entry(0)
+	if err != nil {
+		t.Fatalf("ks.Entry(0) err = %v, want nil", err)
+	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	aeadType := reflect.TypeFor[tink.AEAD]()
+	p, err := registryConfig.PrimitiveFromKey(entry.Key(), aeadType, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("registryConfig.PrimitiveFromKey(%v, %v) err = %v, want nil", entry.Key(), aeadType, err)
+	}
+	if _, ok := p.(tink.AEAD); !ok {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %T, want tink.AEAD", entry.Key(), aeadType, p)
+	}
+	macType := reflect.TypeFor[tink.MAC]()
+	if got, err := registryConfig.PrimitiveFromKey(entry.Key(), macType, internalapi.Token{}); err == nil {
+		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", entry.Key(), macType, got)
+	}
+}
+
 func TestPrimitiveFromKey_TypedRegistry(t *testing.T) {
 	t.Cleanup(primitiveregistry.UnregisterPrimitiveConstructor[*stubKey, *stubPrimitive])
 	if err := primitiveregistry.RegisterPrimitiveConstructor[*stubKey, *stubPrimitive](func(k key.Key) (any, error) {
@@ -231,31 +261,14 @@ func TestPrimitiveFromKey_ConstructorErrorDoesNotFallBackToKeyManager(t *testing
 }
 
 func TestPrimitiveFromKey_DoesNotConsultLegacyPrimitiveConstructor(t *testing.T) {
-	registryConfig := &registryconfig.RegistryConfig{}
-
-	// *keytest.Key is registered via RegisterLegacyPrimitiveConstructor in
-	// keytest.init() and has proto serialization, but no legacy KeyManager.
-	ks := mustCreateTestKeysetHandle(t)
-	entry, err := ks.Entry(0)
-	if err != nil {
-		t.Fatalf("ks.Entry(0) err = %v, want nil", err)
-	}
-	if _, err := registryConfig.LegacyPrimitiveFromKey(entry.Key(), internalapi.Token{}); err != nil {
-		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) err = %v, want nil", entry.Key(), err)
-	}
-	aeadType := reflect.TypeFor[tink.AEAD]()
-	if got, err := registryConfig.PrimitiveFromKey(entry.Key(), aeadType, internalapi.Token{}); err == nil {
-		t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", entry.Key(), aeadType, got)
-	}
-
-	// Also verify with a custom key registered only in the legacy registry that
-	// has neither proto serialization nor a legacy KeyManager.
 	t.Cleanup(primitiveregistry.UnregisterLegacyPrimitiveConstructor[*stubKey])
 	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey](func(k key.Key) (any, error) {
 		return &stubPrimitive{ID: 123}, nil
 	}); err != nil {
 		t.Fatalf("primitiveregistry.RegisterLegacyPrimitiveConstructor[*stubKey]() err = %v, want nil", err)
 	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
 	sk := &stubKey{}
 	if _, err := registryConfig.LegacyPrimitiveFromKey(sk, internalapi.Token{}); err != nil {
 		t.Fatalf("registryConfig.LegacyPrimitiveFromKey(%v) err = %v, want nil", sk, err)

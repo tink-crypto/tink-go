@@ -17,6 +17,7 @@ package keytest_test
 import (
 	"bytes"
 	"encoding/hex"
+	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
@@ -79,13 +80,14 @@ func mustCreateKey(t *testing.T, variant keytest.Variant, keyID uint32, keyBytes
 
 func mustCreateAEAD(t *testing.T, k *keytest.Key) tink.AEAD {
 	t.Helper()
-	p, err := primitiveregistry.LegacyPrimitiveFromKey(k)
+	aeadType := reflect.TypeFor[tink.AEAD]()
+	p, err := primitiveregistry.PrimitiveFromKey(k, aeadType)
 	if err != nil {
-		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%v) err = %v, want nil", k, err)
+		t.Fatalf("primitiveregistry.PrimitiveFromKey(%v, %v) err = %v, want nil", k, aeadType, err)
 	}
 	a, ok := p.(tink.AEAD)
 	if !ok {
-		t.Fatalf("primitiveregistry.LegacyPrimitiveFromKey(%v) = %T, want tink.AEAD", k, p)
+		t.Fatalf("primitiveregistry.PrimitiveFromKey(%v, %v) = %T, want tink.AEAD", k, aeadType, p)
 	}
 	return a
 }
@@ -210,27 +212,28 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	plaintext := []byte("plaintext")
 	associatedData := []byte("associatedData")
 	k := mustCreateKey(t, keytest.VariantTink, 0x01020304, key128Bits)
+	aeadType := reflect.TypeFor[tink.AEAD]()
 
-	t.Run("empty config fails", func(t *testing.T) {
+	t.Run("empty_config_fails", func(t *testing.T) {
 		emptyConfig := config.NewBuilder().Build()
-		if _, err := emptyConfig.LegacyPrimitiveFromKey(k, internalapi.Token{}); err == nil {
-			t.Errorf("emptyConfig.LegacyPrimitiveFromKey(%v) err = nil, want error", k)
+		if _, err := emptyConfig.PrimitiveFromKey(k, aeadType, internalapi.Token{}); err == nil {
+			t.Errorf("emptyConfig.PrimitiveFromKey(%v, %v) err = nil, want error", k, aeadType)
 		}
 	})
 
-	t.Run("registered config succeeds", func(t *testing.T) {
+	t.Run("registered_config_succeeds", func(t *testing.T) {
 		b := config.NewBuilder()
 		if err := keytest.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
 			t.Fatalf("keytest.RegisterPrimitiveConstructor() err = %v, want nil", err)
 		}
 		c := b.Build()
-		p, err := c.LegacyPrimitiveFromKey(k, internalapi.Token{})
+		p, err := c.PrimitiveFromKey(k, aeadType, internalapi.Token{})
 		if err != nil {
-			t.Fatalf("c.LegacyPrimitiveFromKey(%v) err = %v, want nil", k, err)
+			t.Fatalf("c.PrimitiveFromKey(%v, %v) err = %v, want nil", k, aeadType, err)
 		}
 		a, ok := p.(tink.AEAD)
 		if !ok {
-			t.Fatalf("c.LegacyPrimitiveFromKey(%v) = %T, want tink.AEAD", k, p)
+			t.Fatalf("c.PrimitiveFromKey(%v, %v) = %T, want tink.AEAD", k, aeadType, p)
 		}
 		ciphertext, err := a.Encrypt(plaintext, associatedData)
 		if err != nil {
@@ -255,11 +258,28 @@ func TestPrimitiveConstructorFailsWithWrongKeyType(t *testing.T) {
 		t.Fatalf("keytest.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
 	c := b.Build()
-	if _, err := c.LegacyPrimitiveFromKey(&stubKey{}, internalapi.Token{}); err == nil {
-		t.Errorf("c.LegacyPrimitiveFromKey(&stubKey{}) err = nil, want error")
+	aeadType := reflect.TypeFor[tink.AEAD]()
+	if _, err := c.PrimitiveFromKey(&stubKey{}, aeadType, internalapi.Token{}); err == nil {
+		t.Errorf("c.PrimitiveFromKey(&stubKey{}, %v) err = nil, want error", aeadType)
 	}
-	if _, err := primitiveregistry.LegacyPrimitiveFromKey(&stubKey{}); err == nil {
-		t.Errorf("primitiveregistry.LegacyPrimitiveFromKey(&stubKey{}) err = nil, want error")
+	if _, err := primitiveregistry.PrimitiveFromKey(&stubKey{}, aeadType); err == nil {
+		t.Errorf("primitiveregistry.PrimitiveFromKey(&stubKey{}, %v) err = nil, want error", aeadType)
+	}
+}
+
+func TestPrimitiveConstructorFailsWithWrongPrimitiveType(t *testing.T) {
+	b := config.NewBuilder()
+	if err := keytest.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.RegisterPrimitiveConstructor() err = %v, want nil", err)
+	}
+	c := b.Build()
+	k := mustCreateKey(t, keytest.VariantTink, 0x01020304, key128Bits)
+	macType := reflect.TypeFor[tink.MAC]()
+	if _, err := c.PrimitiveFromKey(k, macType, internalapi.Token{}); err == nil {
+		t.Errorf("c.PrimitiveFromKey(%v, %v) err = nil, want error", k, macType)
+	}
+	if _, err := primitiveregistry.PrimitiveFromKey(k, macType); err == nil {
+		t.Errorf("primitiveregistry.PrimitiveFromKey(%v, %v) err = nil, want error", k, macType)
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -383,6 +384,7 @@ func TestLegacyKeyIsParsedAsFallbackProtoKey(t *testing.T) {
 }
 
 func TestLegacyKeyPrimitiveFromRegistryConfigIsLegacy(t *testing.T) {
+	aeadType := reflect.TypeFor[tink.AEAD]()
 	for _, tc := range legacyHandleTestCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			handle := mustCreateLegacyHandle(t, tc.outputPrefixType)
@@ -391,16 +393,16 @@ func TestLegacyKeyPrimitiveFromRegistryConfigIsLegacy(t *testing.T) {
 				t.Fatalf("handle.Primary() err = %v, want nil", err)
 			}
 			config := &registryconfig.RegistryConfig{}
-			if _, err := config.LegacyPrimitiveFromKey(entry.Key(), internalapi.Token{}); err != nil {
-				t.Fatalf("config.LegacyPrimitiveFromKey(entry.Key(), internalapi.Token{}) err = %v, want nil", err)
+			if _, err := config.PrimitiveFromKey(entry.Key(), aeadType, internalapi.Token{}); err != nil {
+				t.Fatalf("config.PrimitiveFromKey(%v, %v) err = %v, want nil", entry.Key(), aeadType, err)
 			}
 
-			a, isLegacy, err := factoryutil.LegacyPrimitiveFromKey[tink.AEAD](entry.Key(), config)
+			a, isLegacy, err := factoryutil.PrimitiveFromKey[tink.AEAD](entry.Key(), config)
 			if err != nil {
-				t.Fatalf("factoryutil.LegacyPrimitiveFromKey[tink.AEAD](entry.Key(), config) err = %v, want nil", err)
+				t.Fatalf("factoryutil.PrimitiveFromKey[tink.AEAD](%v, config) err = %v, want nil", entry.Key(), err)
 			}
 			if !isLegacy {
-				t.Errorf("factoryutil.LegacyPrimitiveFromKey[tink.AEAD](entry.Key(), config) isLegacy = false, want true")
+				t.Errorf("factoryutil.PrimitiveFromKey[tink.AEAD](%v, config) isLegacy = false, want true", entry.Key())
 			}
 
 			// The legacy primitive is the one created by the key manager, without
