@@ -15,6 +15,7 @@
 package prfbasedkeyderivation_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -281,8 +282,8 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	configWithout := b.Build()
 
 	// Should fail because prfbasedkeyderivation.RegisterPrimitiveConstructor() was not called.
-	if _, err := configWithout.LegacyPrimitiveFromKey(prfBasedKeyDerivationKey, internalapi.Token{}); err == nil {
-		t.Fatalf("configWithout.LegacyPrimitiveFromKey() err = nil, want error")
+	if _, err := configWithout.PrimitiveFromKey(prfBasedKeyDerivationKey, reflect.TypeFor[keyderiver.KeyDeriver](), internalapi.Token{}); err == nil {
+		t.Fatalf("configWithout.PrimitiveFromKey() err = nil, want error")
 	}
 
 	// Register prfbasedkeyderivation.RegisterPrimitiveConstructor() and check that it now works.
@@ -290,9 +291,9 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 		t.Fatalf("prfbasedkeyderivation.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
 	configWith := b.Build()
-	p, err := configWith.LegacyPrimitiveFromKey(prfBasedKeyDerivationKey, internalapi.Token{})
+	p, err := configWith.PrimitiveFromKey(prfBasedKeyDerivationKey, reflect.TypeFor[keyderiver.KeyDeriver](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("configWith.LegacyPrimitiveFromKey() err = %v, want nil", err)
+		t.Fatalf("configWith.PrimitiveFromKey() err = %v, want nil", err)
 	}
 	kd, ok := p.(keyderiver.KeyDeriver)
 	if !ok {

@@ -17,7 +17,6 @@ package prfbasedkeyderivation
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
@@ -25,6 +24,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/keyderivation/internal/keyderiver"
 )
 
 // RegisterPrimitiveConstructor accepts a config object and registers the
@@ -32,7 +32,7 @@ import (
 //
 // It is *NOT* part of the public API.
 func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
-	return b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*Key](), primitiveConstructor, t)
+	return config.AddPrimitiveConstructor[*Key, keyderiver.KeyDeriver](b, primitiveConstructor, t)
 }
 
 func init() {
@@ -42,7 +42,7 @@ func init() {
 	if err := protoserialization.RegisterKeySerializer[*Key](new(keySerializer)); err != nil {
 		panic(fmt.Sprintf("prfbasedkeyderivation.init() failed: %v", err))
 	}
-	if err := primitiveregistry.RegisterLegacyPrimitiveConstructor[*Key](primitiveConstructor); err != nil {
+	if err := primitiveregistry.RegisterPrimitiveConstructor[*Key, keyderiver.KeyDeriver](primitiveConstructor); err != nil {
 		panic(fmt.Sprintf("prfbasedkeyderivation.init() failed: %v", err))
 	}
 	if err := protoserialization.RegisterParametersSerializer[*Parameters](new(parametersSerializer)); err != nil {

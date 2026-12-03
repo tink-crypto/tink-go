@@ -391,13 +391,13 @@ func TestKeyCreator(t *testing.T) {
 	}
 
 	config := &registryconfig.RegistryConfig{}
-	p, err := config.LegacyPrimitiveFromKey(key, internalapi.Token{})
+	p, err := config.PrimitiveFromKey(key, reflect.TypeFor[keyderiver.KeyDeriver](), internalapi.Token{})
 	if err != nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey(%v, %v) err = %v, want nil", key, internalapi.Token{}, err)
+		t.Fatalf("config.PrimitiveFromKey() err = %v, want nil", err)
 	}
 	keyDeriverPrimitive, ok := p.(keyderiver.KeyDeriver)
 	if !ok {
-		t.Errorf("config.LegacyPrimitiveFromKey(%v, %v) p, _ = %T, want %T", key, internalapi.Token{}, p, (keyderiver.KeyDeriver)(nil))
+		t.Errorf("config.PrimitiveFromKey() = %T, want %T", p, (keyderiver.KeyDeriver)(nil))
 	}
 
 	// Derive an AESGCM key.

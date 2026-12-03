@@ -15,23 +15,18 @@
 package keyderivationconfig
 
 import (
-	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
-	"github.com/tink-crypto/tink-go/v2/key"
+	"github.com/tink-crypto/tink-go/v2/keyderivation"
 	"github.com/tink-crypto/tink-go/v2/keyderivation/prfbasedkeyderivation"
+	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/prf/hkdfprf"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 )
-
-type keyDeriver interface {
-	// DeriveKey derives a new key.
-	DeriveKey(salt []byte) (key.Key, error)
-}
 
 func TestRegisterPrimitiveConstructor(t *testing.T) {
 	prfParams, err := hkdfprf.NewParameters(32, hkdfprf.SHA256, nil)
@@ -61,12 +56,25 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 		t.Fatalf("prfbasedkeyderivation.NewKey() err = %v, want nil", err)
 	}
 
+	km := keyset.NewManager()
+	keyID, err := km.AddKey(keyDerivationKey)
+	if err != nil {
+		t.Fatalf("km.AddKey() err = %v, want nil", err)
+	}
+	if err := km.SetPrimary(keyID); err != nil {
+		t.Fatalf("km.SetPrimary(%v) err = %v, want nil", keyID, err)
+	}
+	handle, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+
 	b := config.NewBuilder()
 	configWithoutKeyDerivation := b.Build()
 
 	// Should fail because prfbasedkeyderivation.RegisterPrimitiveConstructor() was not called.
-	if _, err := configWithoutKeyDerivation.LegacyPrimitiveFromKey(keyDerivationKey, internalapi.Token{}); err == nil {
-		t.Fatalf("configWithoutKeyDerivation.LegacyPrimitiveFromKey() err = nil, want error")
+	if _, err := keyderivation.NewWithConfig(handle, &configWithoutKeyDerivation); err == nil {
+		t.Fatalf("keyderivation.NewWithConfig(handle, &configWithoutKeyDerivation) err = nil, want error")
 	}
 
 	// Register prfbasedkeyderivation.RegisterPrimitiveConstructor() and check that it now works.
@@ -74,16 +82,12 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 		t.Fatalf("prfbasedkeyderivation.RegisterPrimitiveConstructor() err = %v, want nil", err)
 	}
 	configWithKeyDerivation := b.Build()
-	primitive, err := configWithKeyDerivation.LegacyPrimitiveFromKey(keyDerivationKey, internalapi.Token{})
+	kd, err := keyderivation.NewWithConfig(handle, &configWithKeyDerivation)
 	if err != nil {
-		t.Fatalf(" configWithKeyDerivation.LegacyPrimitiveFromKey() err = %v, want nil", err)
-	}
-	kd, ok := primitive.(keyDeriver)
-	if !ok {
-		t.Fatalf("primitive was of type %v, want keyDeriver", reflect.TypeOf(kd))
+		t.Fatalf("keyderivation.NewWithConfig(handle, &configWithKeyDerivation) err = %v, want nil", err)
 	}
 	salt := []byte("salt")
-	if _, err := kd.DeriveKey(salt); err != nil {
-		t.Fatalf("kd.DeriveKey() err = %v, want nil", err)
+	if _, err := kd.DeriveKeyset(salt); err != nil {
+		t.Fatalf("kd.DeriveKeyset(%q) err = %v, want nil", salt, err)
 	}
 }
