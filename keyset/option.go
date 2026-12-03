@@ -38,6 +38,9 @@ func WithAnnotations(annotations map[string]string) Option {
 
 func applyOptions(h *Handle, opts ...Option) error {
 	for _, opt := range opts {
+		if opt == nil {
+			return fmt.Errorf("nil option")
+		}
 		if err := opt.set(h); err != nil {
 			return err
 		}

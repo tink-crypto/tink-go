@@ -1966,3 +1966,36 @@ func TestEntryEqual_WorksWithCmp(t *testing.T) {
 		t.Errorf("cmp.Equal() of structs with a nil and a non-nil entry = %v, want %v", got, want)
 	}
 }
+
+func TestNilOptionReturnsError(t *testing.T) {
+	handle, err := keyset.NewHandle(keytest.TinkLegacyKeyTemplate())
+	if err != nil {
+		t.Fatalf("keyset.NewHandle(keytest.TinkLegacyKeyTemplate()) err = %v, want nil", err)
+	}
+	serialized := mustSerializeHandle(t, handle)
+
+	tests := []struct {
+		name string
+		opts []keyset.Option
+	}{
+		{
+			name: "nil_only",
+			opts: []keyset.Option{nil},
+		},
+		{
+			name: "nil_before_valid",
+			opts: []keyset.Option{nil, keyset.WithAnnotations(map[string]string{"foo": "bar"})},
+		},
+		{
+			name: "nil_after_valid",
+			opts: []keyset.Option{keyset.WithAnnotations(map[string]string{"foo": "bar"}), nil},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewReader(serialized)), tc.opts...); err == nil {
+				t.Errorf("insecurecleartextkeyset.Read(reader, %v) err = nil, want non-nil error", tc.opts)
+			}
+		})
+	}
+}
