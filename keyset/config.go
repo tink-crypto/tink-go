@@ -26,3 +26,9 @@ type PrimitivesConfig interface {
 	// PrimitiveFromKey creates a primitive of type primitiveType from a [key.Key].
 	PrimitiveFromKey(key key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error)
 }
+
+// KeyGenConfig provides methods to create a [key.Key] from [key.Parameters].
+type KeyGenConfig interface {
+	// KeyFromParameters creates a new [key.Key] from p with idRequirement.
+	KeyFromParameters(p key.Parameters, idRequirement uint32, _ internalapi.Token) (key.Key, error)
+}
