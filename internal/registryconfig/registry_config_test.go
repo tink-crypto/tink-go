@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
@@ -362,6 +363,120 @@ func TestPrimitiveFromKeyErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, err := registryConfig.PrimitiveFromKey(tc.key, tc.primitiveType, internalapi.Token{}); err == nil {
 				t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", tc.key, tc.primitiveType, got)
+			}
+		})
+	}
+}
+
+type stubParameters struct{}
+
+func (p *stubParameters) HasIDRequirement() bool { return false }
+func (p *stubParameters) Equal(other key.Parameters) bool {
+	_, ok := other.(*stubParameters)
+	return ok
+}
+
+func TestKeyFromParameters(t *testing.T) {
+	tinkOpts := aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		IVSizeInBytes:  12,
+		TagSizeInBytes: 16,
+		Variant:        aesgcm.VariantTink,
+	}
+	tinkParams, err := aesgcm.NewParameters(tinkOpts)
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", tinkOpts, err)
+	}
+	noPrefixOpts := aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		IVSizeInBytes:  12,
+		TagSizeInBytes: 16,
+		Variant:        aesgcm.VariantNoPrefix,
+	}
+	noPrefixParams, err := aesgcm.NewParameters(noPrefixOpts)
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", noPrefixOpts, err)
+	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name           string
+		params         *aesgcm.Parameters
+		idRequirement  uint32
+		wantIDRequired bool
+	}{
+		{
+			name:           "tink_variant",
+			params:         tinkParams,
+			idRequirement:  0x01020304,
+			wantIDRequired: true,
+		},
+		{
+			name:           "no_prefix_variant",
+			params:         noPrefixParams,
+			idRequirement:  0,
+			wantIDRequired: false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gotKey, err := registryConfig.KeyFromParameters(tc.params, tc.idRequirement, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.KeyFromParameters(%v, %d) err = %v, want nil", tc.params, tc.idRequirement, err)
+			}
+			gotAESGCMKey, ok := gotKey.(*aesgcm.Key)
+			if !ok {
+				t.Fatalf("registryConfig.KeyFromParameters(%v, %d) = %T, want *aesgcm.Key", tc.params, tc.idRequirement, gotKey)
+			}
+			if !gotAESGCMKey.Parameters().Equal(tc.params) {
+				t.Errorf("registryConfig.KeyFromParameters(%v, %d).Parameters() = %v, want %v", tc.params, tc.idRequirement, gotAESGCMKey.Parameters(), tc.params)
+			}
+			gotID, gotRequired := gotAESGCMKey.IDRequirement()
+			if gotID != tc.idRequirement || gotRequired != tc.wantIDRequired {
+				t.Errorf("registryConfig.KeyFromParameters(%v, %d).IDRequirement() = (%d, %v), want (%d, %v)", tc.params, tc.idRequirement, gotID, gotRequired, tc.idRequirement, tc.wantIDRequired)
+			}
+			if gotAESGCMKey.KeyBytes().Len() != tc.params.KeySizeInBytes() {
+				t.Errorf("registryConfig.KeyFromParameters(%v, %d).KeyBytes().Len() = %d, want %d", tc.params, tc.idRequirement, gotAESGCMKey.KeyBytes().Len(), tc.params.KeySizeInBytes())
+			}
+		})
+	}
+}
+
+func TestKeyFromParametersErrors(t *testing.T) {
+	noPrefixOpts := aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		IVSizeInBytes:  12,
+		TagSizeInBytes: 16,
+		Variant:        aesgcm.VariantNoPrefix,
+	}
+	noPrefixParams, err := aesgcm.NewParameters(noPrefixOpts)
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", noPrefixOpts, err)
+	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name          string
+		params        key.Parameters
+		idRequirement uint32
+	}{
+		{
+			name:          "unregistered_parameters",
+			params:        &stubParameters{},
+			idRequirement: 123,
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+		},
+		{
+			name:          "nonzero_id_for_no_prefix_parameters",
+			params:        noPrefixParams,
+			idRequirement: 123,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := registryConfig.KeyFromParameters(tc.params, tc.idRequirement, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.KeyFromParameters(%v, %d) = %v, nil; want error", tc.params, tc.idRequirement, got)
 			}
 		})
 	}

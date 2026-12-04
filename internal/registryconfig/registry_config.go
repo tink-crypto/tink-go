@@ -24,6 +24,7 @@ import (
 
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig/legacyprimitive"
@@ -75,6 +76,15 @@ func (c *RegistryConfig) PrimitiveFromKey(key key.Key, primitiveType reflect.Typ
 		return nil, fmt.Errorf("legacy primitive of type %T is not assignable to %v", legacyPrimitive, primitiveType)
 	}
 	return legacyprimitive.New(legacyPrimitive), nil
+}
+
+// KeyFromParameters creates a new [key.Key] from params using the global key
+// generation registry.
+func (c *RegistryConfig) KeyFromParameters(params key.Parameters, idRequirement uint32, _ internalapi.Token) (key.Key, error) {
+	if params == nil {
+		return nil, fmt.Errorf("params is nil")
+	}
+	return keygenregistry.CreateKey(params, idRequirement)
 }
 
 func rawLegacyKeyManagerPrimitive(k key.Key) (any, error) {
