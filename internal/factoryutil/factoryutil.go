@@ -139,17 +139,6 @@ func unwrapAndCheckType[T any](primitive any, err error) (T, bool, error) {
 	return result, isLegacy, nil
 }
 
-// LegacyPrimitiveFromKey returns the primitive of type T from the given key and config.
-//
-// On success, it also returns whether the primitive is a legacy "non-full"
-// primitive.
-//
-// k and config must not be nil.
-func LegacyPrimitiveFromKey[T any](k key.Key, config keyset.PrimitivesConfig) (T, bool, error) {
-	primitive, err := config.LegacyPrimitiveFromKey(k, internalapi.Token{})
-	return unwrapAndCheckType[T](primitive, err)
-}
-
 // PrimitiveFromKey returns the primitive of type T from the given key and config.
 //
 // On success, it also returns whether the primitive is a legacy "non-full"

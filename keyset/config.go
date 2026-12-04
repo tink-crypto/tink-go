@@ -23,8 +23,6 @@ import (
 
 // PrimitivesConfig provides methods to create primitives from [key.Key]s.
 type PrimitivesConfig interface {
-	// LegacyPrimitiveFromKey creates a primitive from a [key.Key].
-	LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token) (any, error)
 	// PrimitiveFromKey creates a primitive of type primitiveType from a [key.Key].
 	PrimitiveFromKey(key key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error)
 }

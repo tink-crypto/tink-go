@@ -35,19 +35,6 @@ import (
 // old global Registry through the new Configuration interface.
 type RegistryConfig struct{}
 
-// LegacyPrimitiveFromKey constructs a primitive from a [key.Key] using the registry.
-func (c *RegistryConfig) LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token) (any, error) {
-	p, err := primitiveregistry.LegacyPrimitiveFromKey(key)
-	if err == nil {
-		return p, nil
-	}
-	legacyPrimitive, err := rawLegacyKeyManagerPrimitive(key)
-	if err != nil {
-		return nil, err
-	}
-	return legacyprimitive.New(legacyPrimitive), nil
-}
-
 // PrimitiveFromKey constructs a primitive of type primitiveType from a
 // [key.Key] using the registry.
 //
@@ -55,8 +42,7 @@ func (c *RegistryConfig) LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token
 // [primitiveregistry.PrimitiveFromKey]. Only when no typed constructor is
 // registered for (key, primitiveType) does it fall back to the legacy
 // [registry.KeyManager] path, checking that the resulting primitive is
-// assignable to primitiveType. Constructors registered with
-// [primitiveregistry.RegisterLegacyPrimitiveConstructor] are not consulted.
+// assignable to primitiveType.
 func (c *RegistryConfig) PrimitiveFromKey(key key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error) {
 	if primitiveType == nil {
 		return nil, fmt.Errorf("primitiveType is nil")

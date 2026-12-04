@@ -17,7 +17,6 @@ package factoryutil_test
 import (
 	"bytes"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -279,161 +278,6 @@ func TestEnabledUnmonitoredEntries_Empty(t *testing.T) {
 	}
 }
 
-func TestLegacyPrimitiveFromKey_Full(t *testing.T) {
-	primitive := "primitive"
-	cb := config.NewBuilder()
-	if err := cb.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), func(key key.Key) (any, error) {
-		return primitive, nil
-	}, internalapi.Token{}); err != nil {
-		t.Fatalf("cb.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-	config := cb.Build()
-	key := mustCreateKey(t, keytest.VariantTink, 1)
-	got, isLegacy, err := factoryutil.LegacyPrimitiveFromKey[string](key, &config)
-	if err != nil {
-		t.Fatalf("LegacyPrimitiveFromKey() err = %v, want nil", err)
-	}
-	if diff := cmp.Diff(primitive, got); diff != "" || isLegacy {
-		t.Errorf("LegacyPrimitiveFromKey() mismatch (-want +got): %s", diff)
-	}
-
-}
-
-func TestLegacyPrimitiveFromKey_WrongType(t *testing.T) {
-	primitive := "primitive"
-	cb := config.NewBuilder()
-	if err := cb.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), func(key key.Key) (any, error) {
-		return primitive, nil
-	}, internalapi.Token{}); err != nil {
-		t.Fatalf("cb.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-	config := cb.Build()
-	key := mustCreateKey(t, keytest.VariantTink, 1)
-
-	_, isLegacy, err := factoryutil.LegacyPrimitiveFromKey[int](key, &config)
-	if err == nil {
-		t.Fatalf("LegacyPrimitiveFromKey() err = nil, want error")
-	}
-
-	if wantStr := "int"; !strings.HasSuffix(err.Error(), wantStr) {
-		t.Errorf("LegacyPrimitiveFromKey() err = %q, want %q", err.Error(), wantStr)
-	}
-	if isLegacy {
-		t.Errorf("LegacyPrimitiveFromKey() isLegacy = true, want false")
-	}
-
-	_, isLegacy, err = factoryutil.LegacyPrimitiveFromKey[tink.AEAD](key, &config)
-	if err == nil {
-		t.Fatalf("LegacyPrimitiveFromKey() err = nil, want error")
-	}
-
-	if wantStr := "tink.AEAD"; !strings.HasSuffix(err.Error(), wantStr) {
-		t.Errorf("LegacyPrimitiveFromKey() err = %q, want %q", err.Error(), wantStr)
-	}
-	if isLegacy {
-		t.Errorf("LegacyPrimitiveFromKey() isLegacy = true, want false")
-	}
-}
-
-func TestLegacyPrimitiveFromKey_Legacy(t *testing.T) {
-	// RegistryConfig is the only config that can create legacy primitives.
-	config := registryconfig.RegistryConfig{}
-
-	// Legacy keys have no primitive constructor, which forces the legacy path.
-	key := mustCreateLegacyKey(t)
-	a, isLegacy, err := factoryutil.LegacyPrimitiveFromKey[tink.AEAD](key, &config)
-	if err != nil {
-		t.Fatalf("LegacyPrimitiveFromKey() err = %v, want nil", err)
-	}
-	if !isLegacy {
-		t.Errorf("LegacyPrimitiveFromKey() isLegacy = false, want true")
-	}
-
-	plaintext := []byte("plaintext")
-	associatedData := []byte("associatedData")
-	ciphertext, err := a.Encrypt(plaintext, associatedData)
-	if err != nil {
-		t.Fatalf("Encrypt() err = %v, want nil", err)
-	}
-	got, err := a.Decrypt(ciphertext, associatedData)
-	if err != nil {
-		t.Fatalf("Decrypt() err = %v, want nil", err)
-	}
-	if !bytes.Equal(got, plaintext) {
-		t.Errorf("Decrypt() = %q, want %q", got, plaintext)
-	}
-}
-
-func TestLegacyPrimitiveFromKey_LegacyWrongType(t *testing.T) {
-	config := registryconfig.RegistryConfig{}
-
-	// Legacy keys have no primitive constructor, which forces the legacy path.
-	key := mustCreateLegacyKey(t)
-	_, isLegacy, err := factoryutil.LegacyPrimitiveFromKey[int](key, &config)
-	if err == nil {
-		t.Fatalf("LegacyPrimitiveFromKey() err = nil, want error")
-	}
-
-	if wantStr := "int"; !strings.HasSuffix(err.Error(), wantStr) {
-		t.Errorf("LegacyPrimitiveFromKey() err = %q, want %q", err.Error(), wantStr)
-	}
-	if !isLegacy {
-		t.Errorf("LegacyPrimitiveFromKey() isLegacy = false, want true")
-	}
-
-	_, isLegacy, err = factoryutil.LegacyPrimitiveFromKey[tink.MAC](key, &config)
-	if err == nil {
-		t.Fatalf("LegacyPrimitiveFromKey() err = nil, want error")
-	}
-	if wantStr := "tink.MAC"; !strings.HasSuffix(err.Error(), wantStr) {
-		t.Errorf("LegacyPrimitiveFromKey() err = %q, want %q", err.Error(), wantStr)
-	}
-	if !isLegacy {
-		t.Errorf("LegacyPrimitiveFromKey() isLegacy = false, want true")
-	}
-}
-
-func TestLegacyPrimitiveFromKey_ConfigError(t *testing.T) {
-	wantErr := errors.New("primitive creation failed")
-	tests := []struct {
-		name      string
-		primitive any
-	}{
-		{
-			name:      "nil_primitive",
-			primitive: nil,
-		},
-		{
-			name:      "valid_type_primitive",
-			primitive: "primitive",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			cb := config.NewBuilder()
-			if err := cb.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*keytest.Key](), func(k key.Key) (any, error) {
-				return tc.primitive, wantErr
-			}, internalapi.Token{}); err != nil {
-				t.Fatalf("cb.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-			}
-			cfg := cb.Build()
-			k := mustCreateKey(t, keytest.VariantTink, 1)
-
-			got, isLegacy, err := factoryutil.LegacyPrimitiveFromKey[string](k, &cfg)
-			if !errors.Is(err, wantErr) {
-				t.Errorf("factoryutil.LegacyPrimitiveFromKey[string]() err = %v, want %v", err, wantErr)
-			}
-			if got != "" {
-				t.Errorf("factoryutil.LegacyPrimitiveFromKey[string]() got = %q, want %q", got, "")
-			}
-			if isLegacy {
-				t.Errorf("factoryutil.LegacyPrimitiveFromKey[string]() isLegacy = true, want false")
-			}
-		})
-	}
-}
-
 func TestOutputPrefix(t *testing.T) {
 	key := mustCreateKey(t, keytest.VariantTink, 1)
 	got, err := factoryutil.OutputPrefix(key)
@@ -544,6 +388,47 @@ func TestPrimitiveFromKey_WrongType(t *testing.T) {
 	}
 	if isLegacy {
 		t.Errorf("PrimitiveFromKey[tink.AEAD]() isLegacy = true, want false")
+	}
+}
+
+func TestPrimitiveFromKey_ConfigError(t *testing.T) {
+	wantErr := errors.New("primitive creation failed")
+	tests := []struct {
+		name      string
+		primitive any
+	}{
+		{
+			name:      "nil_primitive",
+			primitive: nil,
+		},
+		{
+			name:      "valid_type_primitive",
+			primitive: "primitive",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cb := config.NewBuilder()
+			if err := config.AddPrimitiveConstructor[*keytest.Key, string](cb, func(k key.Key) (any, error) {
+				return tc.primitive, wantErr
+			}, internalapi.Token{}); err != nil {
+				t.Fatalf("config.AddPrimitiveConstructor[*keytest.Key, string]() err = %v, want nil", err)
+			}
+			cfg := cb.Build()
+			k := mustCreateKey(t, keytest.VariantTink, 1)
+
+			got, isLegacy, err := factoryutil.PrimitiveFromKey[string](k, &cfg)
+			if !errors.Is(err, wantErr) {
+				t.Errorf("factoryutil.PrimitiveFromKey[string](%v, &cfg) err = %v, want %v", k, err, wantErr)
+			}
+			if got != "" {
+				t.Errorf("factoryutil.PrimitiveFromKey[string](%v, &cfg) got = %q, want %q", k, got, "")
+			}
+			if isLegacy {
+				t.Errorf("factoryutil.PrimitiveFromKey[string](%v, &cfg) isLegacy = true, want false", k)
+			}
+		})
 	}
 }
 

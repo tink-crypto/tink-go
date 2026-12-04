@@ -21,18 +21,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
-	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
-
-// config is a subset of [keyset.PrimitivesConfig]. Defined here to avoid potential
-// circular dependencies.
-type config interface {
-	LegacyPrimitiveFromKey(key key.Key, _ internalapi.Token) (any, error)
-}
 
 type primitiveConstructor func(key key.Key) (any, error)
 

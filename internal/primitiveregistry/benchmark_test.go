@@ -15,11 +15,13 @@
 package primitiveregistry_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
+	"github.com/tink-crypto/tink-go/v2/tink"
 
 	_ "github.com/tink-crypto/tink-go/v2/aead"           // To register primitives.
 	_ "github.com/tink-crypto/tink-go/v2/mac"             // To register primitives.
@@ -40,11 +42,12 @@ func BenchmarkPrimitive(b *testing.B) {
 	if err != nil {
 		b.Fatalf("%v", err)
 	}
+	aeadType := reflect.TypeFor[tink.AEAD]()
 	b.Run("Primitive", func(b *testing.B) {
 		b.ResetTimer()
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			if _, err := primitiveregistry.LegacyPrimitiveFromKey(aesGCMKey); err != nil {
+			if _, err := primitiveregistry.PrimitiveFromKey(aesGCMKey, aeadType); err != nil {
 				b.Fatalf("%v", err)
 			}
 		}

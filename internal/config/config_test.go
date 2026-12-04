@@ -68,119 +68,10 @@ func (tk testKeyUnregistered) Equal(other key.Key) bool                  { retur
 
 func primitive1Constructor(k key.Key) (any, error) { return testPrimitive1{}, nil }
 
-func TestConfigLegacyPrimitiveFromKeyWorks(t *testing.T) {
-	builder := config.NewBuilder()
-	token := internalapi.Token{}
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey0](), primitive0Constructor, token); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-
-	config := builder.Build()
-
-	p0, err := config.LegacyPrimitiveFromKey(testKey0{}, token)
-	if err != nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey() err = %v, want nil", err)
-	}
-	if reflect.TypeOf(p0) != reflect.TypeFor[testPrimitive0]() {
-		t.Errorf("Wrong primitive returned: got %T, want testPrimitive0", p0)
-	}
-}
-
 const (
 	typeURL0 = "type_url_0"
 	typeURL1 = "type_url_1"
 )
-
-func TestMultiplePrimitiveConstructors(t *testing.T) {
-	builder := config.NewBuilder()
-	token := internalapi.Token{}
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey0](), primitive0Constructor, token); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey1](), primitive1Constructor, token); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-
-	config := builder.Build()
-
-	p0, err := config.LegacyPrimitiveFromKey(testKey0{}, token)
-	if err != nil {
-		t.Fatalf("builder.LegacyPrimitiveFromKey() err = %v, want nil", err)
-	}
-	if reflect.TypeOf(p0) != reflect.TypeFor[testPrimitive0]() {
-		t.Errorf("Wrong primitive returned: got %T, want testPrimitive0", p0)
-	}
-	p1, err := config.LegacyPrimitiveFromKey(testKey1{}, token)
-	if err != nil {
-		t.Fatalf("builder.LegacyPrimitiveFromKey() err = %v, want nil", err)
-	}
-	if reflect.TypeOf(p1) != reflect.TypeFor[testPrimitive1]() {
-		t.Errorf("Wrong primitive returned: got %T, want testPrimitive0", p1)
-	}
-}
-
-func TestRegisterLegacyPrimitiveConstructor_FailsOnDuplicate(t *testing.T) {
-	builder := config.NewBuilder()
-	token := internalapi.Token{}
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey1](), primitive1Constructor, token); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-
-	// Register another primitiveCreator for the same key type fails.
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey1](), primitive0Constructor, token); err == nil {
-		t.Errorf("builder.RegisterLegacyPrimitiveConstructor() err = nil, want error")
-	}
-}
-
-func TestUnregisteredPrimitive(t *testing.T) {
-	builder := config.NewBuilder()
-	token := internalapi.Token{}
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey0](), primitive0Constructor, token); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-	config := builder.Build()
-
-	res, err := config.LegacyPrimitiveFromKey(testKeyUnregistered{}, token)
-	if err == nil {
-		t.Errorf("config.LegacyPrimitiveFromKey() err = nil, want error")
-	}
-	if res != nil {
-		t.Errorf("config.LegacyPrimitiveFromKey() return value = %v, want nil", res)
-	}
-}
-
-func TestConfigV0_ConfigIsDeepcopied(t *testing.T) {
-	builder := config.NewBuilder()
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*testKey0](), primitive0Constructor, internalapi.Token{}); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err = %v, want nil", err)
-	}
-
-	config := builder.Build()
-	if _, err := config.LegacyPrimitiveFromKey(&testKey0{}, internalapi.Token{}); err != nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey() err=%v, want nil", err)
-	}
-	if _, err := config.LegacyPrimitiveFromKey(&testKey1{}, internalapi.Token{}); err == nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey() err=nil, want error")
-	}
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[*testKey1](), primitive1Constructor, internalapi.Token{}); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor() err=%v, want nil", err)
-	}
-	// This is not available in the original config.
-	if _, err := config.LegacyPrimitiveFromKey(&testKey1{}, internalapi.Token{}); err == nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey() err=nil, want error")
-	}
-
-	config2 := builder.Build()
-	if _, err := config2.LegacyPrimitiveFromKey(&testKey1{}, internalapi.Token{}); err != nil {
-		t.Fatalf("config.LegacyPrimitiveFromKey() err=%v, want nil", err)
-	}
-}
 
 func TestConfigPrimitiveFromKeyWorks(t *testing.T) {
 	builder := config.NewBuilder()
@@ -198,6 +89,35 @@ func TestConfigPrimitiveFromKeyWorks(t *testing.T) {
 	}
 	if _, ok := p0.(testPrimitive0); !ok {
 		t.Errorf("c.PrimitiveFromKey() = %T, want testPrimitive0", p0)
+	}
+}
+
+func TestMultipleKeyTypes(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive0](builder, primitive0Constructor, token); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor[testKey0, testPrimitive0]() err = %v, want nil", err)
+	}
+	if err := config.AddPrimitiveConstructor[testKey1, testPrimitive1](builder, primitive1Constructor, token); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor[testKey1, testPrimitive1]() err = %v, want nil", err)
+	}
+
+	c := builder.Build()
+
+	p0, err := c.PrimitiveFromKey(testKey0{}, reflect.TypeFor[testPrimitive0](), token)
+	if err != nil {
+		t.Fatalf("c.PrimitiveFromKey(testKey0, testPrimitive0) err = %v, want nil", err)
+	}
+	if _, ok := p0.(testPrimitive0); !ok {
+		t.Errorf("c.PrimitiveFromKey(testKey0, testPrimitive0) = %T, want testPrimitive0", p0)
+	}
+	p1, err := c.PrimitiveFromKey(testKey1{}, reflect.TypeFor[testPrimitive1](), token)
+	if err != nil {
+		t.Fatalf("c.PrimitiveFromKey(testKey1, testPrimitive1) err = %v, want nil", err)
+	}
+	if _, ok := p1.(testPrimitive1); !ok {
+		t.Errorf("c.PrimitiveFromKey(testKey1, testPrimitive1) = %T, want testPrimitive1", p1)
 	}
 }
 
@@ -245,11 +165,11 @@ func TestAddDuplicatePrimitiveConstructorFails(t *testing.T) {
 
 func TestAddPrimitiveConstructorRejectsNilBuilderOrConstructor(t *testing.T) {
 	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive0](nil, primitive0Constructor, internalapi.Token{}); err == nil {
-		t.Errorf("config.AddPrimitiveConstructor[testKey0, testPrimitive0](nil, token) err = nil, want error")
+		t.Errorf("config.AddPrimitiveConstructor[testKey0, testPrimitive0](nil, constructor, token) err = nil, want error")
 	}
 	builder := config.NewBuilder()
 	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive0](builder, nil, internalapi.Token{}); err == nil {
-		t.Errorf("config.AddPrimitiveConstructor[testKey0, testPrimitive0](nil, token) err = nil, want error")
+		t.Errorf("config.AddPrimitiveConstructor[testKey0, testPrimitive0](builder, nil, token) err = nil, want error")
 	}
 }
 
@@ -272,53 +192,7 @@ func TestPrimitiveFromKey_UnregisteredKeyOrPrimitiveTypeFails(t *testing.T) {
 	}
 }
 
-func TestLegacyAndTypedMapsAreIndependent(t *testing.T) {
-	builder := config.NewBuilder()
-	token := internalapi.Token{}
-
-	if err := builder.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey0](), primitive0Constructor, token); err != nil {
-		t.Fatalf("builder.RegisterLegacyPrimitiveConstructor(testKey0) err = %v, want nil", err)
-	}
-	if err := config.AddPrimitiveConstructor[testKey1, testPrimitive1](builder, primitive1Constructor, token); err != nil {
-		t.Fatalf("config.AddPrimitiveConstructor[testKey1, testPrimitive1]() err = %v, want nil", err)
-	}
-	// Register the same key type, testKey0, in the typed map too, with a
-	// different constructor, to exercise the same key type registered in both
-	// maps.
-	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive1](builder, primitive1Constructor, token); err != nil {
-		t.Fatalf("config.AddPrimitiveConstructor[testKey0, testPrimitive1]() err = %v, want nil", err)
-	}
-
-	c := builder.Build()
-
-	// testKey0 is registered in both maps; each lookup uses its own constructor.
-	legacyP, err := c.LegacyPrimitiveFromKey(testKey0{}, token)
-	if err != nil {
-		t.Fatalf("c.LegacyPrimitiveFromKey(testKey0) err = %v, want nil", err)
-	}
-	if _, ok := legacyP.(testPrimitive0); !ok {
-		t.Errorf("c.LegacyPrimitiveFromKey(testKey0) = %T, want testPrimitive0", legacyP)
-	}
-	typedP, err := c.PrimitiveFromKey(testKey0{}, reflect.TypeFor[testPrimitive1](), token)
-	if err != nil {
-		t.Fatalf("c.PrimitiveFromKey(testKey0, testPrimitive1) err = %v, want nil", err)
-	}
-	if _, ok := typedP.(testPrimitive1); !ok {
-		t.Errorf("c.PrimitiveFromKey(testKey0, testPrimitive1) = %T, want testPrimitive1", typedP)
-	}
-
-	// Registered via RegisterLegacyPrimitiveConstructor only: not found by
-	// PrimitiveFromKey.
-	if got, err := c.PrimitiveFromKey(testKey0{}, reflect.TypeFor[testPrimitive0](), token); err == nil {
-		t.Errorf("c.PrimitiveFromKey(testKey0, testPrimitive0) = %v, nil; want error", got)
-	}
-	// Registered via config.AddPrimitiveConstructor: not found by LegacyPrimitiveFromKey.
-	if got, err := c.LegacyPrimitiveFromKey(testKey1{}, token); err == nil {
-		t.Errorf("c.LegacyPrimitiveFromKey(testKey1) = %v, nil; want error", got)
-	}
-}
-
-func TestBuildCopiesTypedMap(t *testing.T) {
+func TestBuildCopiesPrimitiveConstructors(t *testing.T) {
 	builder := config.NewBuilder()
 	token := internalapi.Token{}
 
@@ -823,9 +697,6 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 
 	// Building a zero-value Builder produces a valid empty Config.
 	empty := b.Build()
-	if got, err := empty.LegacyPrimitiveFromKey(testKey0{}, token); err == nil {
-		t.Errorf("empty.LegacyPrimitiveFromKey(testKey0{}) = %v, nil; want error", got)
-	}
 	if got, err := empty.PrimitiveFromKey(testKey0{}, reflect.TypeFor[testPrimitive0](), token); err == nil {
 		t.Errorf("empty.PrimitiveFromKey(testKey0{}, testPrimitive0) = %v, nil; want error", got)
 	}
@@ -840,9 +711,6 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	}
 
 	// Registering on the zero-value Builder works across all registration functions.
-	if err := b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey0](), primitive0Constructor, token); err != nil {
-		t.Fatalf("b.RegisterLegacyPrimitiveConstructor(testKey0) err = %v, want nil", err)
-	}
 	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive0](&b, primitive0Constructor, token); err != nil {
 		t.Fatalf("config.AddPrimitiveConstructor[testKey0, testPrimitive0](b, primitive0Constructor, token) err = %v, want nil", err)
 	}
@@ -862,9 +730,6 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	}
 
 	c1 := b.Build()
-	if _, err := c1.LegacyPrimitiveFromKey(testKey0{}, token); err != nil {
-		t.Fatalf("c1.LegacyPrimitiveFromKey(testKey0{}) err = %v, want nil", err)
-	}
 	if _, err := c1.PrimitiveFromKey(testKey0{}, reflect.TypeFor[testPrimitive0](), token); err != nil {
 		t.Fatalf("c1.PrimitiveFromKey(testKey0{}, testPrimitive0) err = %v, want nil", err)
 	}

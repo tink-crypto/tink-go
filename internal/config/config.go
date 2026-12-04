@@ -36,24 +36,10 @@ type index struct {
 // A Config returned by [Builder.Build] is immutable and safe for concurrent
 // use.
 type Config struct {
-	legacyPrimitiveConstructors map[reflect.Type]func(key key.Key) (any, error)
-	primitiveConstructors       map[index]func(key key.Key) (any, error)
-	keyCreators                 map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error)
-	keySerializers              map[reflect.Type]protoserialization.KeySerializer
-	keyParsers                  map[string]protoserialization.KeyParser
-}
-
-// LegacyPrimitiveFromKey creates a primitive from the given [key.Key]. Returns an
-// error if there is no primitiveConstructor registered for the given key.
-//
-// This implements [keyset.PrimitivesConfig].
-func (c *Config) LegacyPrimitiveFromKey(k key.Key, _ internalapi.Token) (any, error) {
-	keyType := reflect.TypeOf(k)
-	creator, ok := c.legacyPrimitiveConstructors[keyType]
-	if !ok {
-		return nil, fmt.Errorf("LegacyPrimitiveFromKey: no primitive creator from key %v registered", keyType)
-	}
-	return creator(k)
+	primitiveConstructors map[index]func(key key.Key) (any, error)
+	keyCreators           map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error)
+	keySerializers        map[reflect.Type]protoserialization.KeySerializer
+	keyParsers            map[string]protoserialization.KeyParser
 }
 
 // PrimitiveFromKey creates a primitive of type primitiveType from the given
@@ -124,24 +110,6 @@ func (c *Config) ParseKey(s *protoserialization.KeySerialization, _ internalapi.
 // safe for concurrent use.
 type Builder struct {
 	config Config
-}
-
-// RegisterLegacyPrimitiveConstructor registers a primitiveConstructor for the keyType.
-// Not thread-safe.
-//
-// Returns an error if a primitiveConstructor for the keyType already
-// registered (no matter whether it's the same object or different, since
-// constructors are of type [Func] and they are never considered equal in Go
-// unless they are nil).
-func (b *Builder) RegisterLegacyPrimitiveConstructor(keyType reflect.Type, constructor func(key key.Key) (any, error), _ internalapi.Token) error {
-	if _, ok := b.config.legacyPrimitiveConstructors[keyType]; ok {
-		return fmt.Errorf("RegisterLegacyPrimitiveConstructor: attempt to register a different primitive constructor for the same key type %v", keyType)
-	}
-	if b.config.legacyPrimitiveConstructors == nil {
-		b.config.legacyPrimitiveConstructors = make(map[reflect.Type]func(key key.Key) (any, error))
-	}
-	b.config.legacyPrimitiveConstructors[keyType] = constructor
-	return nil
 }
 
 // AddPrimitiveConstructor adds a constructor that creates primitives of type P
@@ -238,11 +206,10 @@ func AddKeyParser(b *Builder, typeURL string, parser protoserialization.KeyParse
 // Build creates a [Config] from the [Builder].
 func (b *Builder) Build() Config {
 	return Config{
-		legacyPrimitiveConstructors: maps.Clone(b.config.legacyPrimitiveConstructors),
-		primitiveConstructors:       maps.Clone(b.config.primitiveConstructors),
-		keyCreators:                 maps.Clone(b.config.keyCreators),
-		keySerializers:              maps.Clone(b.config.keySerializers),
-		keyParsers:                  maps.Clone(b.config.keyParsers),
+		primitiveConstructors: maps.Clone(b.config.primitiveConstructors),
+		keyCreators:           maps.Clone(b.config.keyCreators),
+		keySerializers:        maps.Clone(b.config.keySerializers),
+		keyParsers:            maps.Clone(b.config.keyParsers),
 	}
 }
 
@@ -250,11 +217,10 @@ func (b *Builder) Build() Config {
 func NewBuilder() *Builder {
 	return &Builder{
 		config: Config{
-			legacyPrimitiveConstructors: map[reflect.Type]func(key key.Key) (any, error){},
-			primitiveConstructors:       map[index]func(key key.Key) (any, error){},
-			keyCreators:                 map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error){},
-			keySerializers:              map[reflect.Type]protoserialization.KeySerializer{},
-			keyParsers:                  map[string]protoserialization.KeyParser{},
+			primitiveConstructors: map[index]func(key key.Key) (any, error){},
+			keyCreators:           map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error){},
+			keySerializers:        map[reflect.Type]protoserialization.KeySerializer{},
+			keyParsers:            map[string]protoserialization.KeyParser{},
 		},
 	}
 }

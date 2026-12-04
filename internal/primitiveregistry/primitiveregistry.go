@@ -33,43 +33,9 @@ type index struct {
 	primitiveType reflect.Type
 }
 
-var (
-	legacyPrimitiveConstructors = syncmap.New[reflect.Type, primitiveConstructor]()
-	primitiveConstructors       = syncmap.New[index, primitiveConstructor]()
-)
+var primitiveConstructors = syncmap.New[index, primitiveConstructor]()
 
 type primitiveConstructor func(key key.Key) (any, error)
-
-// RegisterLegacyPrimitiveConstructor registers a function that constructs primitives
-// from a given [key.Key] to the global registry.
-func RegisterLegacyPrimitiveConstructor[K key.Key](constructor primitiveConstructor) error {
-	keyType := reflect.TypeFor[K]()
-	existing, loaded := legacyPrimitiveConstructors.LoadOrStore(keyType, constructor)
-	if loaded && reflect.ValueOf(existing).Pointer() != reflect.ValueOf(constructor).Pointer() {
-		return fmt.Errorf("a different constructor already registered for %v", keyType)
-	}
-	return nil
-}
-
-// UnregisterLegacyPrimitiveConstructor removes the primitive constructor for the
-// given key type.
-//
-// This function is intended to be used in tests only.
-func UnregisterLegacyPrimitiveConstructor[K key.Key]() {
-	legacyPrimitiveConstructors.Delete(reflect.TypeFor[K]())
-}
-
-// LegacyPrimitiveFromKey constructs a primitive from a given [key.Key].
-func LegacyPrimitiveFromKey(key key.Key) (any, error) {
-	if key == nil {
-		return nil, fmt.Errorf("key is nil")
-	}
-	constructor, found := legacyPrimitiveConstructors.Load(reflect.TypeOf(key))
-	if !found {
-		return nil, fmt.Errorf("no constructor found for key %T", key)
-	}
-	return constructor(key)
-}
 
 // RegisterPrimitiveConstructor registers a function that constructs primitives
 // of type P from keys of type K to the global registry.
@@ -104,8 +70,7 @@ func UnregisterPrimitiveConstructor[K key.Key, P any]() {
 //
 // Returns an error wrapping [ErrNoPrimitiveConstructor] (checkable via
 // [errors.Is]) if no constructor is registered for the (key, primitiveType)
-// pair. Unlike [LegacyPrimitiveFromKey], it never consults constructors
-// registered with [RegisterLegacyPrimitiveConstructor].
+// pair.
 func PrimitiveFromKey(key key.Key, primitiveType reflect.Type) (any, error) {
 	if key == nil {
 		return nil, fmt.Errorf("key is nil")
