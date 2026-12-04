@@ -29,19 +29,19 @@ import (
 // [START jwt-signature-example]
 func Example_signAndVerify() {
 	// A private keyset created with
-	// "tinkey create-keyset --key-template=JWT_ES256 --out private_keyset.cfg".
+	// "tinkey create-keyset --key-template=JWT_ES384 --out private_keyset.cfg".
 	// Note that this keyset has the secret key information in cleartext.
 	privateJSONKeyset := `{
-		"primaryKeyId": 1742360595,
+		"primaryKeyId": 2263516606,
 		"key": [
 			{
 				"keyData": {
 					"typeUrl": "type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey",
-					"value": "GiBgVYdAPg3Fa2FVFymGDYrI1trHMzVjhVNEMpIxG7t0HRJGIiBeoDMF9LS5BDCh6YgqE3DjHwWwnEKEI3WpPf8izEx1rRogbjQTXrTcw/1HKiiZm2Hqv41w7Vd44M9koyY/+VsP+SAQAQ==",
+					"value": "EmgQAhoxAAv6RBM3c237aFeUczVDpO5ATNn8ov1gQhrscdKbkof02Epl5dl8EGPNXMkZrMcyTiIxANObR4OdfgNr2nqZPzJ1XHWirjQmVla5gISij4n+rGy+6jZ71/mTdCX2ICFp4Bf/URoxAFX6TvFnR8Muc82bDxvCtzd5vOzboTP07J3N5xsnevbRy4DeWhZnAaqTMELVAbeisw==",
 					"keyMaterialType": "ASYMMETRIC_PRIVATE"
 				},
 				"status": "ENABLED",
-				"keyId": 1742360595,
+				"keyId": 2263516606,
 				"outputPrefixType": "TINK"
 			}
 		]
@@ -50,16 +50,16 @@ func Example_signAndVerify() {
 	// The corresponding public keyset created with
 	// "tinkey create-public-keyset --in private_keyset.cfg"
 	publicJSONKeyset := `{
-		"primaryKeyId": 1742360595,
+		"primaryKeyId": 2263516606,
 		"key": [
 			{
 				"keyData": {
 					"typeUrl": "type.googleapis.com/google.crypto.tink.JwtEcdsaPublicKey",
-					"value": "EAEaIG40E1603MP9RyoomZth6r+NcO1XeODPZKMmP/lbD/kgIiBeoDMF9LS5BDCh6YgqE3DjHwWwnEKEI3WpPf8izEx1rQ==",
+					"value": "EAIaMQAL+kQTN3Nt+2hXlHM1Q6TuQEzZ/KL9YEIa7HHSm5KH9NhKZeXZfBBjzVzJGazHMk4iMQDTm0eDnX4Da9p6mT8ydVx1oq40JlZWuYCEoo+J/qxsvuo2e9f5k3Ql9iAhaeAX/1E=",
 					"keyMaterialType": "ASYMMETRIC_PUBLIC"
 				},
 				"status": "ENABLED",
-				"keyId": 1742360595,
+				"keyId": 2263516606,
 				"outputPrefixType": "TINK"
 			}
 		]
@@ -145,16 +145,16 @@ func Example_signAndVerify() {
 func Example_generateJWKS() {
 	// A Tink keyset in JSON format with one JWT public key.
 	publicJSONKeyset := `{
-		"primaryKeyId": 1742360595,
+		"primaryKeyId": 2263516606,
 		"key": [
 			{
 				"keyData": {
 					"typeUrl": "type.googleapis.com/google.crypto.tink.JwtEcdsaPublicKey",
-					"value": "EAEaIG40E1603MP9RyoomZth6r+NcO1XeODPZKMmP/lbD/kgIiBeoDMF9LS5BDCh6YgqE3DjHwWwnEKEI3WpPf8izEx1rQ==",
+					"value": "EAIaMQAL+kQTN3Nt+2hXlHM1Q6TuQEzZ/KL9YEIa7HHSm5KH9NhKZeXZfBBjzVzJGazHMk4iMQDTm0eDnX4Da9p6mT8ydVx1oq40JlZWuYCEoo+J/qxsvuo2e9f5k3Ql9iAhaeAX/1E=",
 					"keyMaterialType": "ASYMMETRIC_PUBLIC"
 				},
 				"status": "ENABLED",
-				"keyId": 1742360595,
+				"keyId": 2263516606,
 				"outputPrefixType": "TINK"
 			}
 		]
@@ -182,7 +182,7 @@ func Example_generateJWKS() {
 	}
 	fmt.Println(compactPublicJWKset.String())
 	// Output:
-	// {"keys":[{"alg":"ES256","crv":"P-256","key_ops":["verify"],"kid":"Z9pQEw","kty":"EC","use":"sig","x":"bjQTXrTcw_1HKiiZm2Hqv41w7Vd44M9koyY_-VsP-SA","y":"XqAzBfS0uQQwoemIKhNw4x8FsJxChCN1qT3_IsxMda0"}]}
+	// {"keys":[{"alg":"ES384","crv":"P-384","key_ops":["verify"],"kid":"huqFvg","kty":"EC","use":"sig","x":"C_pEEzdzbftoV5RzNUOk7kBM2fyi_WBCGuxx0puSh_TYSmXl2XwQY81cyRmsxzJO","y":"05tHg51-A2vaepk_MnVcdaKuNCZWVrmAhKKPif6sbL7qNnvX-ZN0JfYgIWngF_9R"}]}
 }
 
 // [END jwt-generate-jwks-example]
@@ -191,20 +191,20 @@ func Example_generateJWKS() {
 func Example_verifyWithJWKS() {
 	// A signed token with the subject 'example subject', audience 'example audience'.
 	// and expiration on 2023-03-23.
-	token := `eyJhbGciOiJFUzI1NiIsICJraWQiOiJaOXBRRXcifQ.eyJhdWQiOiJleGFtcGxlIGF1ZGllbmNlIiwgImV4cCI6MTY3OTUzMzIwMCwgInN1YiI6ImV4YW1wbGUgc3ViamVjdCJ9.ZvI0T84fJ1aouiB7n62kHOmbm0Hpfiz0JtYs15XVDT8KyoVYZ8hu_DGJUN47BqZIbuOI-rdu9TxJvutj8uF3Ow`
+	token := `eyJhbGciOiJFUzM4NCIsImtpZCI6Imh1cUZ2ZyJ9.eyJhdWQiOiJleGFtcGxlIGF1ZGllbmNlIiwiZXhwIjoxNjc5NTMzMjAwLCJzdWIiOiJleGFtcGxlIHN1YmplY3QifQ.VlhGCKvMuBNgRQY4LvPomzjYyCX1MzCZ01ZzvHJYyDfkXsm1tjJdXDtvVHmQ36WFWo3UAofgYwkkt17rJomSt_O_pWN9PJOrOTuxtTVsR2GI0YzrhZZyZKy7JuhQcpJ4`
 
 	// A public keyset in the JWK set format.
 	publicJWKset := `{
 		"keys":[
 			{
-				"alg":"ES256",
-				"crv":"P-256",
+				"alg":"ES384",
+				"crv":"P-384",
 				"key_ops":["verify"],
-				"kid":"Z9pQEw",
+				"kid":"huqFvg",
 				"kty":"EC",
 				"use":"sig",
-				"x":"bjQTXrTcw_1HKiiZm2Hqv41w7Vd44M9koyY_-VsP-SA",
-				"y":"XqAzBfS0uQQwoemIKhNw4x8FsJxChCN1qT3_IsxMda0"
+				"x":"C_pEEzdzbftoV5RzNUOk7kBM2fyi_WBCGuxx0puSh_TYSmXl2XwQY81cyRmsxzJO",
+				"y":"05tHg51-A2vaepk_MnVcdaKuNCZWVrmAhKKPif6sbL7qNnvX-ZN0JfYgIWngF_9R"
 			}
 		]
 	}`
