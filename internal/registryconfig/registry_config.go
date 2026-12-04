@@ -73,6 +73,26 @@ func (c *RegistryConfig) KeyFromParameters(params key.Parameters, idRequirement 
 	return keygenregistry.CreateKey(params, idRequirement)
 }
 
+// SerializeKey serializes k into a [protoserialization.KeySerialization] using
+// the global serialization registry.
+func (c *RegistryConfig) SerializeKey(k key.Key, _ internalapi.Token) (*protoserialization.KeySerialization, error) {
+	if k == nil {
+		return nil, fmt.Errorf("key is nil")
+	}
+	return protoserialization.SerializeKey(k)
+}
+
+// ParseKey parses s into a [key.Key] using the global serialization registry.
+//
+// If no parser is registered for the key's type URL, ParseKey returns a
+// fallback key, preserving global registry behavior.
+func (c *RegistryConfig) ParseKey(s *protoserialization.KeySerialization, _ internalapi.Token) (key.Key, error) {
+	if s == nil {
+		return nil, fmt.Errorf("key serialization is nil")
+	}
+	return protoserialization.ParseKey(s)
+}
+
 func rawLegacyKeyManagerPrimitive(k key.Key) (any, error) {
 	ps, err := protoserialization.SerializeKey(k)
 	if err != nil {

@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
+	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
@@ -30,6 +31,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -362,6 +364,166 @@ func TestKeyFromParametersErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, err := registryConfig.KeyFromParameters(tc.params, tc.idRequirement, internalapi.Token{}); err == nil {
 				t.Errorf("registryConfig.KeyFromParameters(%v, %d) = %v, nil; want error", tc.params, tc.idRequirement, got)
+			}
+		})
+	}
+}
+
+func TestSerializeAndParseKey(t *testing.T) {
+	rawKeyBytes := []byte{
+		0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
+		0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10,
+		0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+		0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20,
+	}
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name          string
+		variant       aesgcm.Variant
+		idRequirement uint32
+	}{
+		{
+			name:          "tink_variant",
+			variant:       aesgcm.VariantTink,
+			idRequirement: 0x01020304,
+		},
+		{
+			name:          "no_prefix_variant",
+			variant:       aesgcm.VariantNoPrefix,
+			idRequirement: 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := aesgcm.ParametersOpts{
+				KeySizeInBytes: len(rawKeyBytes),
+				IVSizeInBytes:  12,
+				TagSizeInBytes: 16,
+				Variant:        tc.variant,
+			}
+			params, err := aesgcm.NewParameters(opts)
+			if err != nil {
+				t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", opts, err)
+			}
+			keyMaterial := secretdata.NewBytesFromData(rawKeyBytes, insecuresecretdataaccess.Token{})
+			wantKey, err := aesgcm.NewKey(keyMaterial, tc.idRequirement, params)
+			if err != nil {
+				t.Fatalf("aesgcm.NewKey(keyMaterial, %d, %v) err = %v, want nil", tc.idRequirement, params, err)
+			}
+
+			serialized, err := registryConfig.SerializeKey(wantKey, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.SerializeKey(%v) err = %v, want nil", wantKey, err)
+			}
+			gotKey, err := registryConfig.ParseKey(serialized, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.ParseKey(%v) err = %v, want nil", serialized, err)
+			}
+			if !gotKey.Equal(wantKey) {
+				t.Errorf("registryConfig.ParseKey(%v) = %v, want %v", serialized, gotKey, wantKey)
+			}
+		})
+	}
+}
+
+func TestParseAndSerializeKey_FallbackProtoKey(t *testing.T) {
+	keyData := &tinkpb.KeyData{
+		TypeUrl:         "type.googleapis.com/google.crypto.tink.UnregisteredKey",
+		Value:           []byte("unregistered_key_bytes"),
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name             string
+		outputPrefixType tinkpb.OutputPrefixType
+		idRequirement    uint32
+	}{
+		{
+			name:             "tink_prefix",
+			outputPrefixType: tinkpb.OutputPrefixType_TINK,
+			idRequirement:    0x01020304,
+		},
+		{
+			name:             "raw_prefix",
+			outputPrefixType: tinkpb.OutputPrefixType_RAW,
+			idRequirement:    0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantSerialization, err := protoserialization.NewKeySerialization(keyData, tc.outputPrefixType, tc.idRequirement)
+			if err != nil {
+				t.Fatalf("protoserialization.NewKeySerialization(%v, %v, %d) err = %v, want nil", keyData, tc.outputPrefixType, tc.idRequirement, err)
+			}
+
+			gotKey, err := registryConfig.ParseKey(wantSerialization, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.ParseKey(%v) err = %v, want nil", wantSerialization, err)
+			}
+			if _, ok := gotKey.(*protoserialization.FallbackProtoKey); !ok {
+				t.Fatalf("registryConfig.ParseKey(%v) = %T, want *protoserialization.FallbackProtoKey", wantSerialization, gotKey)
+			}
+
+			gotSerialization, err := registryConfig.SerializeKey(gotKey, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.SerializeKey(%v) err = %v, want nil", gotKey, err)
+			}
+			if !gotSerialization.Equal(wantSerialization) {
+				t.Errorf("registryConfig.SerializeKey(%v) = %v, want %v", gotKey, gotSerialization, wantSerialization)
+			}
+		})
+	}
+}
+
+func TestSerializeKeyErrors(t *testing.T) {
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name string
+		key  key.Key
+	}{
+		{
+			name: "unregistered_key_type",
+			key:  &stubKey{},
+		},
+		{
+			name: "nil_key",
+			key:  nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := registryConfig.SerializeKey(tc.key, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.SerializeKey(%v) = %v, nil; want error", tc.key, got)
+			}
+		})
+	}
+}
+
+func TestParseKeyErrors(t *testing.T) {
+	invalidAESGCMKeyData := &tinkpb.KeyData{
+		TypeUrl:         "type.googleapis.com/google.crypto.tink.AesGcmKey",
+		Value:           []byte("invalid_serialized_aes_gcm_key"),
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}
+	invalidAESGCMSerialization, err := protoserialization.NewKeySerialization(invalidAESGCMKeyData, tinkpb.OutputPrefixType_TINK, 123)
+	if err != nil {
+		t.Fatalf("protoserialization.NewKeySerialization(%v, %v, 123) err = %v, want nil", invalidAESGCMKeyData, tinkpb.OutputPrefixType_TINK, err)
+	}
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name          string
+		serialization *protoserialization.KeySerialization
+	}{
+		{
+			name:          "nil_key_serialization",
+			serialization: nil,
+		},
+		{
+			name:          "invalid_bytes_for_registered_type_url",
+			serialization: invalidAESGCMSerialization,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := registryConfig.ParseKey(tc.serialization, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.ParseKey(%v) = %v, nil; want error", tc.serialization, got)
 			}
 		})
 	}
