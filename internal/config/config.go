@@ -21,6 +21,7 @@ import (
 	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 )
 
@@ -29,8 +30,8 @@ type index struct {
 	primitiveType reflect.Type
 }
 
-// Config keeps a collection of functions for creating primitives from keys and
-// creating keys from parameters.
+// Config keeps a collection of functions and objects for creating primitives
+// from keys, creating keys from parameters, and serializing and parsing keys.
 //
 // A Config returned by [Builder.Build] is immutable and safe for concurrent
 // use.
@@ -38,6 +39,8 @@ type Config struct {
 	legacyPrimitiveConstructors map[reflect.Type]func(key key.Key) (any, error)
 	primitiveConstructors       map[index]func(key key.Key) (any, error)
 	keyCreators                 map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error)
+	keySerializers              map[reflect.Type]protoserialization.KeySerializer
+	keyParsers                  map[string]protoserialization.KeyParser
 }
 
 // LegacyPrimitiveFromKey creates a primitive from the given [key.Key]. Returns an
@@ -81,6 +84,38 @@ func (c *Config) KeyFromParameters(params key.Parameters, idRequirement uint32, 
 		return nil, fmt.Errorf("KeyFromParameters: no key creator for parameters %v registered", paramsType)
 	}
 	return creator(params, idRequirement)
+}
+
+// SerializeKey serializes k into a [protoserialization.KeySerialization].
+//
+// It returns an error if k is nil or if no key serializer is registered for the
+// concrete type of k.
+func (c *Config) SerializeKey(k key.Key, _ internalapi.Token) (*protoserialization.KeySerialization, error) {
+	if k == nil {
+		return nil, fmt.Errorf("SerializeKey: k must be non-nil")
+	}
+	keyType := reflect.TypeOf(k)
+	serializer, ok := c.keySerializers[keyType]
+	if !ok {
+		return nil, fmt.Errorf("SerializeKey: no key serializer for key %v registered", keyType)
+	}
+	return serializer.SerializeKey(k)
+}
+
+// ParseKey parses s into a [key.Key].
+//
+// It returns an error if s is nil or if no key parser is registered for the
+// type URL of s.
+func (c *Config) ParseKey(s *protoserialization.KeySerialization, _ internalapi.Token) (key.Key, error) {
+	if s == nil {
+		return nil, fmt.Errorf("ParseKey: s must be non-nil")
+	}
+	typeURL := s.KeyData().GetTypeUrl()
+	parser, ok := c.keyParsers[typeURL]
+	if !ok {
+		return nil, fmt.Errorf("ParseKey: no key parser for type URL %q registered", typeURL)
+	}
+	return parser.ParseKey(s)
 }
 
 // Builder constructs a [Config].
@@ -159,12 +194,55 @@ func AddKeyCreator[P key.Parameters](b *Builder, creator func(params key.Paramet
 	return nil
 }
 
+// AddKeySerializer adds a key serializer for keys of type K to b. Not
+// thread-safe.
+//
+// Returns an error if b or serializer is nil, or if a key serializer for K is
+// already registered.
+//
+// TODO: b/590373716 - Make this a generic method on [Builder] once Tink requires
+// Go 1.27, which supports type parameters on methods.
+func AddKeySerializer[K key.Key](b *Builder, serializer protoserialization.KeySerializer, _ internalapi.Token) error {
+	if b == nil || serializer == nil {
+		return fmt.Errorf("AddKeySerializer: builder and serializer must be non-nil")
+	}
+	keyType := reflect.TypeFor[K]()
+	if _, ok := b.config.keySerializers[keyType]; ok {
+		return fmt.Errorf("AddKeySerializer: attempt to register a key serializer for already-registered key type %v", keyType)
+	}
+	if b.config.keySerializers == nil {
+		b.config.keySerializers = make(map[reflect.Type]protoserialization.KeySerializer)
+	}
+	b.config.keySerializers[keyType] = serializer
+	return nil
+}
+
+// AddKeyParser adds a key parser for typeURL to b. Not thread-safe.
+//
+// Returns an error if b or parser is nil, typeURL is empty, or if a key parser
+// for typeURL is already registered.
+func AddKeyParser(b *Builder, typeURL string, parser protoserialization.KeyParser, _ internalapi.Token) error {
+	if b == nil || typeURL == "" || parser == nil {
+		return fmt.Errorf("AddKeyParser: builder and parser must be non-nil and typeURL must be non-empty")
+	}
+	if _, ok := b.config.keyParsers[typeURL]; ok {
+		return fmt.Errorf("AddKeyParser: attempt to register a key parser for already-registered type URL %q", typeURL)
+	}
+	if b.config.keyParsers == nil {
+		b.config.keyParsers = make(map[string]protoserialization.KeyParser)
+	}
+	b.config.keyParsers[typeURL] = parser
+	return nil
+}
+
 // Build creates a [Config] from the [Builder].
 func (b *Builder) Build() Config {
 	return Config{
 		legacyPrimitiveConstructors: maps.Clone(b.config.legacyPrimitiveConstructors),
 		primitiveConstructors:       maps.Clone(b.config.primitiveConstructors),
 		keyCreators:                 maps.Clone(b.config.keyCreators),
+		keySerializers:              maps.Clone(b.config.keySerializers),
+		keyParsers:                  maps.Clone(b.config.keyParsers),
 	}
 }
 
@@ -175,6 +253,8 @@ func NewBuilder() *Builder {
 			legacyPrimitiveConstructors: map[reflect.Type]func(key key.Key) (any, error){},
 			primitiveConstructors:       map[index]func(key key.Key) (any, error){},
 			keyCreators:                 map[reflect.Type]func(params key.Parameters, idRequirement uint32) (key.Key, error){},
+			keySerializers:              map[reflect.Type]protoserialization.KeySerializer{},
+			keyParsers:                  map[string]protoserialization.KeyParser{},
 		},
 	}
 }

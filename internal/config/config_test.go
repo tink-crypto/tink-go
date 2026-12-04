@@ -23,7 +23,9 @@ import (
 
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
+	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
 type testParameters0 struct{}
@@ -383,6 +385,74 @@ func createTestKey0(params key.Parameters, _ uint32) (key.Key, error) {
 	return testKey0{}, nil
 }
 
+type testKeySerializer struct {
+	typeURL string
+}
+
+func (s *testKeySerializer) SerializeKey(k key.Key) (*protoserialization.KeySerialization, error) {
+	tk, ok := k.(testKeyWithID)
+	if !ok {
+		return nil, fmt.Errorf("unexpected key type %T", k)
+	}
+	keyData := &tinkpb.KeyData{
+		TypeUrl:         s.typeURL,
+		Value:           []byte(tk.params.id),
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}
+	return protoserialization.NewKeySerialization(keyData, tinkpb.OutputPrefixType_TINK, tk.idRequirement)
+}
+
+type testKey0Serializer struct{}
+
+func (s *testKey0Serializer) SerializeKey(k key.Key) (*protoserialization.KeySerialization, error) {
+	if _, ok := k.(testKey0); !ok {
+		return nil, fmt.Errorf("unexpected key type %T", k)
+	}
+	keyData := &tinkpb.KeyData{
+		TypeUrl:         typeURL1,
+		Value:           []byte("key0"),
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}
+	return protoserialization.NewKeySerialization(keyData, tinkpb.OutputPrefixType_RAW, 0)
+}
+
+type testKeyParser struct {
+	tag string
+}
+
+func (p *testKeyParser) ParseKey(ks *protoserialization.KeySerialization) (key.Key, error) {
+	idReq, _ := ks.IDRequirement()
+	return testKeyWithID{
+		params:        testParamsWithID{id: p.tag + string(ks.KeyData().GetValue())},
+		idRequirement: idReq,
+	}, nil
+}
+
+type failingKeySerializer struct {
+	err error
+}
+
+func (s *failingKeySerializer) SerializeKey(key.Key) (*protoserialization.KeySerialization, error) {
+	return nil, s.err
+}
+
+type failingKeyParser struct {
+	err error
+}
+
+func (p *failingKeyParser) ParseKey(*protoserialization.KeySerialization) (key.Key, error) {
+	return nil, p.err
+}
+
+func newTestKeySerialization(typeURL string, value []byte, outputPrefixType tinkpb.OutputPrefixType, idRequirement uint32) (*protoserialization.KeySerialization, error) {
+	keyData := &tinkpb.KeyData{
+		TypeUrl:         typeURL,
+		Value:           value,
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}
+	return protoserialization.NewKeySerialization(keyData, outputPrefixType, idRequirement)
+}
+
 func TestKeyFromParameters(t *testing.T) {
 	builder := config.NewBuilder()
 	token := internalapi.Token{}
@@ -455,6 +525,166 @@ func TestKeyFromParametersPropagatesCreatorError(t *testing.T) {
 	}
 }
 
+func TestSerializeKey(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: typeURL0}, token) err = %v, want nil", err)
+	}
+	if err := config.AddKeySerializer[testKey0](builder, &testKey0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKey0](builder, &testKey0Serializer{}, token) err = %v, want nil", err)
+	}
+	c := builder.Build()
+
+	k := testKeyWithID{params: testParamsWithID{id: "key_bytes"}, idRequirement: 0x01020304}
+	got, err := c.SerializeKey(k, token)
+	if err != nil {
+		t.Fatalf("c.SerializeKey(%v) err = %v, want nil", k, err)
+	}
+	want, err := newTestKeySerialization(typeURL0, []byte("key_bytes"), tinkpb.OutputPrefixType_TINK, 0x01020304)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization() err = %v, want nil", err)
+	}
+	if !got.Equal(want) {
+		t.Errorf("c.SerializeKey(%v) = %v, want %v", k, got, want)
+	}
+
+	got0, err := c.SerializeKey(testKey0{}, token)
+	if err != nil {
+		t.Fatalf("c.SerializeKey(testKey0{}) err = %v, want nil", err)
+	}
+	want0, err := newTestKeySerialization(typeURL1, []byte("key0"), tinkpb.OutputPrefixType_RAW, 0)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization() err = %v, want nil", err)
+	}
+	if !got0.Equal(want0) {
+		t.Errorf("c.SerializeKey(testKey0{}) = %v, want %v", got0, want0)
+	}
+}
+
+func TestSerializeKeyFails(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddKeySerializer[testKey0](builder, &testKey0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKey0](builder, &testKey0Serializer{}, token) err = %v, want nil", err)
+	}
+	c := builder.Build()
+
+	if got, err := c.SerializeKey(nil, token); err == nil {
+		t.Errorf("c.SerializeKey(nil) = %v, nil; want error", got)
+	}
+	if got, err := c.SerializeKey(testKeyUnregistered{}, token); err == nil {
+		t.Errorf("c.SerializeKey(testKeyUnregistered{}) = %v, nil; want error", got)
+	}
+}
+
+func TestSerializeKeyPropagatesSerializerError(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+	errSerializer := errors.New("serializer failure")
+
+	if err := config.AddKeySerializer[testKey0](builder, &failingKeySerializer{err: errSerializer}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKey0](builder, &failingKeySerializer{err: errSerializer}, token) err = %v, want nil", err)
+	}
+	c := builder.Build()
+
+	_, err := c.SerializeKey(testKey0{}, token)
+	if !errors.Is(err, errSerializer) {
+		t.Errorf("c.SerializeKey(testKey0{}) err = %v, want %v", err, errSerializer)
+	}
+}
+
+func TestParseKey(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddKeyParser(builder, typeURL0, &testKeyParser{tag: "p0:"}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(%q) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddKeyParser(builder, typeURL1, &testKeyParser{tag: "p1:"}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(%q) err = %v, want nil", typeURL1, err)
+	}
+	c := builder.Build()
+
+	ks0, err := newTestKeySerialization(typeURL0, []byte("val0"), tinkpb.OutputPrefixType_TINK, 0x01020304)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q) err = %v, want nil", typeURL0, err)
+	}
+	got0, err := c.ParseKey(ks0, token)
+	if err != nil {
+		t.Fatalf("c.ParseKey(ks0) err = %v, want nil", err)
+	}
+	want0 := testKeyWithID{params: testParamsWithID{id: "p0:val0"}, idRequirement: 0x01020304}
+	if !got0.Equal(want0) {
+		t.Errorf("c.ParseKey(ks0) = %v, want %v", got0, want0)
+	}
+
+	ks1, err := newTestKeySerialization(typeURL1, []byte("val1"), tinkpb.OutputPrefixType_TINK, 0x05060708)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q) err = %v, want nil", typeURL1, err)
+	}
+	got1, err := c.ParseKey(ks1, token)
+	if err != nil {
+		t.Fatalf("c.ParseKey(ks1) err = %v, want nil", err)
+	}
+	want1 := testKeyWithID{params: testParamsWithID{id: "p1:val1"}, idRequirement: 0x05060708}
+	if !got1.Equal(want1) {
+		t.Errorf("c.ParseKey(ks1) = %v, want %v", got1, want1)
+	}
+}
+
+func TestParseKeyFails(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddKeyParser(builder, typeURL0, &testKeyParser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(builder, %q, &testKeyParser{}, token) err = %v, want nil", typeURL0, err)
+	}
+	c := builder.Build()
+
+	if got, err := c.ParseKey(nil, token); err == nil {
+		t.Errorf("c.ParseKey(nil) = %v, nil; want error", got)
+	}
+
+	unregisteredKS, err := newTestKeySerialization(typeURL1, []byte("val"), tinkpb.OutputPrefixType_TINK, 123)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q) err = %v, want nil", typeURL1, err)
+	}
+	if got, err := c.ParseKey(unregisteredKS, token); err == nil {
+		t.Errorf("c.ParseKey(unregisteredKS) = %v, nil; want error", got)
+	}
+
+	nilKeyDataKS, err := protoserialization.NewKeySerialization(nil, tinkpb.OutputPrefixType_RAW, 0)
+	if err != nil {
+		t.Fatalf("protoserialization.NewKeySerialization(nil, RAW, 0) err = %v, want nil", err)
+	}
+	if got, err := c.ParseKey(nilKeyDataKS, token); err == nil {
+		t.Errorf("c.ParseKey(nilKeyDataKS) = %v, nil; want error", got)
+	}
+}
+
+func TestParseKeyPropagatesParserError(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+	errParser := errors.New("parser failure")
+
+	if err := config.AddKeyParser(builder, typeURL0, &failingKeyParser{err: errParser}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(builder, %q) err = %v, want nil", typeURL0, err)
+	}
+	c := builder.Build()
+
+	ks, err := newTestKeySerialization(typeURL0, []byte("val"), tinkpb.OutputPrefixType_TINK, 123)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q) err = %v, want nil", typeURL0, err)
+	}
+	_, err = c.ParseKey(ks, token)
+	if !errors.Is(err, errParser) {
+		t.Errorf("c.ParseKey(ks) err = %v, want %v", err, errParser)
+	}
+}
+
 func TestAddKeyCreatorRejectsNilBuilderOrCreator(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -493,9 +723,103 @@ func TestAddDuplicateKeyCreatorFails(t *testing.T) {
 	}
 }
 
+func TestAddKeySerializerRejectsNil(t *testing.T) {
+	tests := []struct {
+		name       string
+		builder    *config.Builder
+		serializer protoserialization.KeySerializer
+	}{
+		{
+			name:       "nil_builder",
+			builder:    nil,
+			serializer: &testKeySerializer{},
+		},
+		{
+			name:       "nil_serializer",
+			builder:    config.NewBuilder(),
+			serializer: nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := config.AddKeySerializer[testKey0](tc.builder, tc.serializer, internalapi.Token{}); err == nil {
+				t.Errorf("config.AddKeySerializer[testKey0](builder==nil:%v, serializer==nil:%v, internalapi.Token{}) err = nil, want error", tc.builder == nil, tc.serializer == nil)
+			}
+		})
+	}
+}
+
+func TestAddKeySerializerFailsWithDuplicates(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: %q}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: typeURL1}, token); err == nil {
+		t.Errorf("config.AddKeySerializer[testKeyWithID](builder, duplicate testKeyWithID) err = nil, want error")
+	}
+}
+
+func TestAddKeyParserRejectsInvalidArgs(t *testing.T) {
+	tests := []struct {
+		name    string
+		builder *config.Builder
+		typeURL string
+		parser  protoserialization.KeyParser
+	}{
+		{
+			name:    "nil_builder",
+			builder: nil,
+			typeURL: typeURL0,
+			parser:  &testKeyParser{},
+		},
+		{
+			name:    "empty_type_url",
+			builder: config.NewBuilder(),
+			typeURL: "",
+			parser:  &testKeyParser{},
+		},
+		{
+			name:    "nil_parser",
+			builder: config.NewBuilder(),
+			typeURL: typeURL0,
+			parser:  nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := config.AddKeyParser(tc.builder, tc.typeURL, tc.parser, internalapi.Token{}); err == nil {
+				t.Errorf("config.AddKeyParser(builder==nil:%v, %q, parser==nil:%v) err = nil, want error", tc.builder == nil, tc.typeURL, tc.parser == nil)
+			}
+		})
+	}
+}
+
+func TestAddKeyParserFailsWithDuplicates(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddKeyParser(builder, typeURL0, &testKeyParser{tag: "a"}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(builder, %q, &testKeyParser{tag: %q}, token) err = %v, want nil", typeURL0, "a", err)
+	}
+	if err := config.AddKeyParser(builder, typeURL0, &testKeyParser{tag: "b"}, token); err == nil {
+		t.Errorf("config.AddKeyParser(builder, %q, &testKeyParser{tag: %q}, token) err = nil, want error", typeURL0, "b")
+	}
+}
+
 func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	token := internalapi.Token{}
 	var b config.Builder
+
+	ks0, err := newTestKeySerialization(typeURL0, []byte("v0"), tinkpb.OutputPrefixType_TINK, 10)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q) err = %v, want nil", typeURL0, err)
+	}
+	ks1, err := newTestKeySerialization(typeURL1, []byte("v1"), tinkpb.OutputPrefixType_TINK, 20)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q) err = %v, want nil", typeURL1, err)
+	}
 
 	// Building a zero-value Builder produces a valid empty Config.
 	empty := b.Build()
@@ -508,6 +832,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	if got, err := empty.KeyFromParameters(testParamsWithID{id: "v0"}, 10, token); err == nil {
 		t.Errorf("empty.KeyFromParameters(testParamsWithID, 10) = %v, nil; want error", got)
 	}
+	if got, err := empty.SerializeKey(testKeyWithID{params: testParamsWithID{id: "v0"}, idRequirement: 10}, token); err == nil {
+		t.Errorf("empty.SerializeKey(testKeyWithID) = %v, nil; want error", got)
+	}
+	if got, err := empty.ParseKey(ks0, token); err == nil {
+		t.Errorf("empty.ParseKey(ks0) = %v, nil; want error", got)
+	}
 
 	// Registering on the zero-value Builder works across all registration functions.
 	if err := b.RegisterLegacyPrimitiveConstructor(reflect.TypeFor[testKey0](), primitive0Constructor, token); err != nil {
@@ -518,6 +848,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	}
 	if err := config.AddKeyCreator[testParamsWithID](&b, createTestKeyWithID, token); err != nil {
 		t.Fatalf("config.AddKeyCreator[testParamsWithID]() err = %v, want nil", err)
+	}
+	if err := config.AddKeySerializer[testKeyWithID](&b, &testKeySerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKeyWithID](b, &testKeySerializer{typeURL: %q}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddKeyParser(&b, typeURL0, &testKeyParser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(&b, %q, &testKeyParser{}, token) err = %v, want nil", typeURL0, err)
 	}
 
 	// Mutating b after empty := b.Build() must not affect empty.
@@ -535,19 +871,44 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	if _, err := c1.KeyFromParameters(testParamsWithID{id: "v0"}, 10, token); err != nil {
 		t.Fatalf("c1.KeyFromParameters(testParamsWithID, 10) err = %v, want nil", err)
 	}
+	if _, err := c1.SerializeKey(testKeyWithID{params: testParamsWithID{id: "v0"}, idRequirement: 10}, token); err != nil {
+		t.Fatalf("c1.SerializeKey(testKeyWithID) err = %v, want nil", err)
+	}
+	if _, err := c1.ParseKey(ks0, token); err != nil {
+		t.Fatalf("c1.ParseKey(ks0) err = %v, want nil", err)
+	}
 
-	// Mutate b further and verify c1 remains unaffected.
+	// Mutate b further across all maps and verify c1 remains unaffected.
 	if err := config.AddKeyCreator[testParameters0](&b, createTestKey0, token); err != nil {
 		t.Fatalf("config.AddKeyCreator[testParameters0]() err = %v, want nil", err)
 	}
+	if err := config.AddKeySerializer[testKey0](&b, &testKey0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKey0](b, &testKey0Serializer{}, token) err = %v, want nil", err)
+	}
+	if err := config.AddKeyParser(&b, typeURL1, &testKeyParser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(&b, %q, &testKeyParser{}, token) err = %v, want nil", typeURL1, err)
+	}
+
 	if got, err := c1.KeyFromParameters(testParameters0{}, 0, token); err == nil {
 		t.Errorf("c1.KeyFromParameters(testParameters0{}, 0) = %v, nil; want error", got)
 	}
+	if got, err := c1.SerializeKey(testKey0{}, token); err == nil {
+		t.Errorf("c1.SerializeKey(testKey0{}) = %v, nil; want error", got)
+	}
+	if got, err := c1.ParseKey(ks1, token); err == nil {
+		t.Errorf("c1.ParseKey(ks1) = %v, nil; want error", got)
+	}
 
-	// A newly built c2 sees the additional registration.
+	// A newly built c2 sees the additional registrations.
 	c2 := b.Build()
 	if _, err := c2.KeyFromParameters(testParameters0{}, 0, token); err != nil {
 		t.Errorf("c2.KeyFromParameters(testParameters0{}, 0) err = %v, want nil", err)
+	}
+	if _, err := c2.SerializeKey(testKey0{}, token); err != nil {
+		t.Errorf("c2.SerializeKey(testKey0{}) err = %v, want nil", err)
+	}
+	if _, err := c2.ParseKey(ks1, token); err != nil {
+		t.Errorf("c2.ParseKey(ks1) err = %v, want nil", err)
 	}
 }
 
@@ -560,6 +921,12 @@ func TestConfigConcurrentUse(t *testing.T) {
 	}
 	if err := config.AddKeyCreator[testParamsWithID](builder, createTestKeyWithID, token); err != nil {
 		t.Fatalf("config.AddKeyCreator[testParamsWithID]() err = %v, want nil", err)
+	}
+	if err := config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKeyWithID](builder, &testKeySerializer{typeURL: %q}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddKeyParser(builder, typeURL0, &testKeyParser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(builder, %q, &testKeyParser{}) err = %v, want nil", typeURL0, err)
 	}
 
 	c := builder.Build()
@@ -593,6 +960,22 @@ func TestConfigConcurrentUse(t *testing.T) {
 				}
 				if _, ok := prim.(testPrimitive0); !ok {
 					t.Errorf("c.PrimitiveFromKey(%v, testPrimitive0) = %T, want testPrimitive0", createdKey, prim)
+					return
+				}
+
+				serialized, err := c.SerializeKey(createdKey, token)
+				if err != nil {
+					t.Errorf("c.SerializeKey(%v) err = %v, want nil", createdKey, err)
+					return
+				}
+
+				parsedKey, err := c.ParseKey(serialized, token)
+				if err != nil {
+					t.Errorf("c.ParseKey(%v) err = %v, want nil", serialized, err)
+					return
+				}
+				if !parsedKey.Equal(createdKey) {
+					t.Errorf("c.ParseKey(%v) = %v, want %v", serialized, parsedKey, createdKey)
 					return
 				}
 			}
