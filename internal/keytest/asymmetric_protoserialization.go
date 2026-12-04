@@ -20,6 +20,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
@@ -248,4 +250,24 @@ func (s *asymmetricParametersParser) Parse(keyTemplate *tinkpb.KeyTemplate) (key
 		return nil, err
 	}
 	return NewAsymmetricParameters(variant)
+}
+
+// AddPublicKeySerializer adds a key serializer for [*PublicKey] to b.
+func AddPublicKeySerializer(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeySerializer[*PublicKey](b, &publicKeySerializer{}, t)
+}
+
+// AddPublicKeyParser adds a key parser for [*PublicKey] to b.
+func AddPublicKeyParser(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyParser(b, publicKeyTypeURL, &publicKeyParser{}, t)
+}
+
+// AddPrivateKeySerializer adds a key serializer for [*PrivateKey] to b.
+func AddPrivateKeySerializer(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeySerializer[*PrivateKey](b, &privateKeySerializer{}, t)
+}
+
+// AddPrivateKeyParser adds a key parser for [*PrivateKey] to b.
+func AddPrivateKeyParser(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyParser(b, privateKeyTypeURL, &privateKeyParser{}, t)
 }

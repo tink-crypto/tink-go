@@ -19,6 +19,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
@@ -178,4 +180,14 @@ func (s *parametersParser) Parse(keyTemplate *tinkpb.KeyTemplate) (key.Parameter
 		return nil, err
 	}
 	return NewParameters(variant)
+}
+
+// AddKeySerializer adds a key serializer for [*Key] to b.
+func AddKeySerializer(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeySerializer[*Key](b, &keySerializer{}, t)
+}
+
+// AddKeyParser adds a key parser for [*Key] to b.
+func AddKeyParser(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyParser(b, typeURL, &keyParser{}, t)
 }

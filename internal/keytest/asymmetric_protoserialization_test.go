@@ -21,6 +21,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -670,6 +672,88 @@ func TestPublicKeyHandleWriteReadWithNoSecrets(t *testing.T) {
 			}
 			if got, want := mustGetPrimaryKey(t, parsedHandle), mustGetPrimaryKey(t, publicHandle); !got.Equal(want) {
 				t.Errorf("parsedHandle.Primary().Key() = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestConfigAddAsymmetricKeySerializerAndParser(t *testing.T) {
+	b := config.NewBuilder()
+	if err := keytest.AddPublicKeySerializer(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPublicKeySerializer() err = %v, want nil", err)
+	}
+	if err := keytest.AddPublicKeyParser(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPublicKeyParser() err = %v, want nil", err)
+	}
+	if err := keytest.AddPrivateKeySerializer(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPrivateKeySerializer() err = %v, want nil", err)
+	}
+	if err := keytest.AddPrivateKeyParser(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPrivateKeyParser() err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	for _, tc := range keyTestCases() {
+		privateKey := mustCreatePrivateKey(t, tc.variant, tc.keyID, tc.keyBytes)
+		for _, keyTC := range []struct {
+			name string
+			key  key.Key
+		}{
+			{name: "private_key_" + tc.name, key: privateKey},
+			{name: "public_key_" + tc.name, key: mustGetPublicKey(t, privateKey)},
+		} {
+			t.Run(keyTC.name, func(t *testing.T) {
+				ks, err := cfg.SerializeKey(keyTC.key, internalapi.Token{})
+				if err != nil {
+					t.Fatalf("cfg.SerializeKey(%v) err = %v, want nil", keyTC.key, err)
+				}
+				got, err := cfg.ParseKey(ks, internalapi.Token{})
+				if err != nil {
+					t.Fatalf("cfg.ParseKey(%v) err = %v, want nil", ks, err)
+				}
+				if !got.Equal(keyTC.key) {
+					t.Errorf("cfg.ParseKey(%v) = %v, want %v", ks, got, keyTC.key)
+				}
+			})
+		}
+	}
+}
+
+func TestConfigAddAsymmetricKeySerializerAndParser_FailsWithNilBuilder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		add  func(*config.Builder, internalapi.Token) error
+	}{
+		{name: "AddPublicKeySerializer", add: keytest.AddPublicKeySerializer},
+		{name: "AddPublicKeyParser", add: keytest.AddPublicKeyParser},
+		{name: "AddPrivateKeySerializer", add: keytest.AddPrivateKeySerializer},
+		{name: "AddPrivateKeyParser", add: keytest.AddPrivateKeyParser},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.add(nil, internalapi.Token{}); err == nil {
+				t.Errorf("%s(nil) err = nil, want error", tc.name)
+			}
+		})
+	}
+}
+
+func TestConfigAddAsymmetricKeySerializerAndParser_FailsIfCalledTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		add  func(*config.Builder, internalapi.Token) error
+	}{
+		{name: "AddPublicKeySerializer", add: keytest.AddPublicKeySerializer},
+		{name: "AddPublicKeyParser", add: keytest.AddPublicKeyParser},
+		{name: "AddPrivateKeySerializer", add: keytest.AddPrivateKeySerializer},
+		{name: "AddPrivateKeyParser", add: keytest.AddPrivateKeyParser},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := config.NewBuilder()
+			if err := tc.add(b, internalapi.Token{}); err != nil {
+				t.Fatalf("first %s() err = %v, want nil", tc.name, err)
+			}
+			if err := tc.add(b, internalapi.Token{}); err == nil {
+				t.Errorf("second %s() err = nil, want error", tc.name)
 			}
 		})
 	}

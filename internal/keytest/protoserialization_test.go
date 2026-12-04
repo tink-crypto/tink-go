@@ -20,6 +20,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	testonlypb "github.com/tink-crypto/tink-go/v2/proto/test_only_key_go_proto"
@@ -388,6 +390,70 @@ func TestParseParametersFails(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := protoserialization.ParseParameters(tc.keyTemplate); err == nil {
 				t.Errorf("protoserialization.ParseParameters(%v) err = nil, want error", tc.keyTemplate)
+			}
+		})
+	}
+}
+
+func TestConfigAddKeySerializerAndParser(t *testing.T) {
+	b := config.NewBuilder()
+	if err := keytest.AddKeySerializer(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddKeySerializer() err = %v, want nil", err)
+	}
+	if err := keytest.AddKeyParser(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddKeyParser() err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	for _, tc := range keyTestCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			k := mustCreateKey(t, tc.variant, tc.keyID, tc.keyBytes)
+			ks, err := cfg.SerializeKey(k, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("cfg.SerializeKey(%v) err = %v, want nil", k, err)
+			}
+			got, err := cfg.ParseKey(ks, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("cfg.ParseKey(%v) err = %v, want nil", ks, err)
+			}
+			if !got.Equal(k) {
+				t.Errorf("cfg.ParseKey(%v) = %v, want %v", ks, got, k)
+			}
+		})
+	}
+}
+
+func TestConfigAddKeySerializerAndParser_FailsWithNilBuilder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		add  func(*config.Builder, internalapi.Token) error
+	}{
+		{name: "AddKeySerializer", add: keytest.AddKeySerializer},
+		{name: "AddKeyParser", add: keytest.AddKeyParser},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.add(nil, internalapi.Token{}); err == nil {
+				t.Errorf("%s(nil) err = nil, want error", tc.name)
+			}
+		})
+	}
+}
+
+func TestConfigAddKeySerializerAndParser_FailsIfCalledTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		add  func(*config.Builder, internalapi.Token) error
+	}{
+		{name: "AddKeySerializer", add: keytest.AddKeySerializer},
+		{name: "AddKeyParser", add: keytest.AddKeyParser},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := config.NewBuilder()
+			if err := tc.add(b, internalapi.Token{}); err != nil {
+				t.Fatalf("first %s() err = %v, want nil", tc.name, err)
+			}
+			if err := tc.add(b, internalapi.Token{}); err == nil {
+				t.Errorf("second %s() err = nil, want error", tc.name)
 			}
 		})
 	}
