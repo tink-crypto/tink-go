@@ -1999,3 +1999,186 @@ func TestNilOptionReturnsError(t *testing.T) {
 		})
 	}
 }
+
+func TestInternalNewUnmonitoredEntryDoesNotLogExport(t *testing.T) {
+	defer internalregistry.ClearMonitoringClient()
+	fakeClient := fakemonitoring.NewClient("fake_client")
+	if err := internalregistry.RegisterMonitoringClient(fakeClient); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+
+	newEntry := internal.NewUnmonitoredEntry.(func(key.Key, bool, uint32, keyset.KeyStatus) *keyset.Entry)
+	tinkParams, err := keytest.NewParameters(keytest.VariantTink)
+	if err != nil {
+		t.Fatalf("keytest.NewParameters(VariantTink) err = %v, want nil", err)
+	}
+	k, err := keytest.NewKey(secretdata.NewBytesFromData(equalTestKeyBytes1, insecuresecretdataaccess.Token{}), 1, tinkParams)
+	if err != nil {
+		t.Fatalf("keytest.NewKey() err = %v, want nil", err)
+	}
+
+	entry := newEntry(k, true, 1, keyset.Enabled)
+	if !entry.Key().Equal(k) {
+		t.Errorf("entry.Key().Equal(k) = false, want true")
+	}
+	if got := entry.IsPrimary(); !got {
+		t.Errorf("entry.IsPrimary() = %v, want true", got)
+	}
+	if got := entry.KeyID(); got != 1 {
+		t.Errorf("entry.KeyID() = %d, want 1", got)
+	}
+	if got := entry.KeyStatus(); got != keyset.Enabled {
+		t.Errorf("entry.KeyStatus() = %v, want %v", got, keyset.Enabled)
+	}
+	if got := len(fakeClient.KeyExportsLogs()); got != 0 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) = %d, want 0", got)
+	}
+}
+
+func TestInternalNewHandleFromEntries(t *testing.T) {
+	defer internalregistry.ClearMonitoringClient()
+	fakeClient := fakemonitoring.NewClient("fake_client")
+	if err := internalregistry.RegisterMonitoringClient(fakeClient); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+
+	newEntry := internal.NewUnmonitoredEntry.(func(key.Key, bool, uint32, keyset.KeyStatus) *keyset.Entry)
+	newHandle := internal.NewHandleFromEntries.(func([]*keyset.Entry, ...keyset.Option) (*keyset.Handle, error))
+
+	tinkParams, err := keytest.NewParameters(keytest.VariantTink)
+	if err != nil {
+		t.Fatalf("keytest.NewParameters(VariantTink) err = %v, want nil", err)
+	}
+	rawParams, err := keytest.NewParameters(keytest.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("keytest.NewParameters(VariantNoPrefix) err = %v, want nil", err)
+	}
+	k1, err := keytest.NewKey(secretdata.NewBytesFromData(equalTestKeyBytes1, insecuresecretdataaccess.Token{}), 1, tinkParams)
+	if err != nil {
+		t.Fatalf("keytest.NewKey(k1) err = %v, want nil", err)
+	}
+	k2, err := keytest.NewKey(secretdata.NewBytesFromData(equalTestKeyBytes2, insecuresecretdataaccess.Token{}), 0, rawParams)
+	if err != nil {
+		t.Fatalf("keytest.NewKey(k2) err = %v, want nil", err)
+	}
+
+	e1 := newEntry(k1, true, 1, keyset.Enabled)
+	e2 := newEntry(k2, false, 2, keyset.Disabled)
+	annotations := map[string]string{"env": "test"}
+
+	gotHandle, err := newHandle([]*keyset.Entry{e1, e2}, keyset.WithAnnotations(annotations))
+	if err != nil {
+		t.Fatalf("newHandle() err = %v, want nil", err)
+	}
+
+	wantHandle := mustCreateEqualTestHandle(t, equalTestEntries(), annotations)
+	if !gotHandle.Equal(wantHandle) {
+		t.Errorf("gotHandle.Equal(wantHandle) = false, want true")
+	}
+	if diff := cmp.Diff(annotations, gotHandle.Annotations(internalapi.Token{})); diff != "" {
+		t.Errorf("gotHandle.Annotations() diff (-want +got):\n%s", diff)
+	}
+
+	primary, err := gotHandle.Primary()
+	if err != nil {
+		t.Fatalf("gotHandle.Primary() err = %v, want nil", err)
+	}
+	_ = primary.Key()
+	if got := len(fakeClient.KeyExportsLogs()); got != 1 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) after primary.Key() = %d, want 1", got)
+	}
+}
+
+func TestInternalNewHandleFromEntries_Failure(t *testing.T) {
+	newEntry := internal.NewUnmonitoredEntry.(func(key.Key, bool, uint32, keyset.KeyStatus) *keyset.Entry)
+	newHandle := internal.NewHandleFromEntries.(func([]*keyset.Entry, ...keyset.Option) (*keyset.Handle, error))
+
+	tinkParams, err := keytest.NewParameters(keytest.VariantTink)
+	if err != nil {
+		t.Fatalf("keytest.NewParameters(VariantTink) err = %v, want nil", err)
+	}
+	rawParams, err := keytest.NewParameters(keytest.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("keytest.NewParameters(VariantNoPrefix) err = %v, want nil", err)
+	}
+	k1, err := keytest.NewKey(secretdata.NewBytesFromData(equalTestKeyBytes1, insecuresecretdataaccess.Token{}), 1, tinkParams)
+	if err != nil {
+		t.Fatalf("keytest.NewKey(k1) err = %v, want nil", err)
+	}
+	k2, err := keytest.NewKey(secretdata.NewBytesFromData(equalTestKeyBytes2, insecuresecretdataaccess.Token{}), 0, rawParams)
+	if err != nil {
+		t.Fatalf("keytest.NewKey(k2) err = %v, want nil", err)
+	}
+
+	dupOpt := keyset.WithAnnotations(map[string]string{"env": "test"})
+	tests := []struct {
+		name    string
+		entries []*keyset.Entry
+		opts    []keyset.Option
+	}{
+		{
+			name:    "empty_entries",
+			entries: nil,
+		},
+		{
+			name:    "nil_entry",
+			entries: []*keyset.Entry{nil},
+		},
+		{
+			name:    "nil_key",
+			entries: []*keyset.Entry{newEntry(nil, true, 1, keyset.Enabled)},
+		},
+		{
+			name:    "id_requirement_mismatch",
+			entries: []*keyset.Entry{newEntry(k1, true, 2, keyset.Enabled)},
+		},
+		{
+			name:    "unknown_status",
+			entries: []*keyset.Entry{newEntry(k1, true, 1, keyset.Unknown)},
+		},
+		{
+			name: "out_of_range_status",
+			entries: []*keyset.Entry{
+				newEntry(k1, true, 1, keyset.Enabled),
+				newEntry(k2, false, 2, keyset.KeyStatus(99)),
+			},
+		},
+		{
+			name:    "no_primary_key",
+			entries: []*keyset.Entry{newEntry(k2, false, 2, keyset.Enabled)},
+		},
+		{
+			name: "multiple_primary_keys",
+			entries: []*keyset.Entry{
+				newEntry(k1, true, 1, keyset.Enabled),
+				newEntry(k2, true, 2, keyset.Enabled),
+			},
+		},
+		{
+			name: "disabled_primary_key",
+			entries: []*keyset.Entry{
+				newEntry(k1, true, 1, keyset.Disabled),
+				newEntry(k2, false, 2, keyset.Enabled),
+			},
+		},
+		{
+			name: "destroyed_primary_key",
+			entries: []*keyset.Entry{
+				newEntry(k1, true, 1, keyset.Destroyed),
+				newEntry(k2, false, 2, keyset.Enabled),
+			},
+		},
+		{
+			name:    "duplicate_with_annotations",
+			entries: []*keyset.Entry{newEntry(k1, true, 1, keyset.Enabled)},
+			opts:    []keyset.Option{dupOpt, dupOpt},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := newHandle(tc.entries, tc.opts...); err == nil {
+				t.Errorf("newHandle(%s) err = nil, want error", tc.name)
+			}
+		})
+	}
+}

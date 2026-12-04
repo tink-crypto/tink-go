@@ -274,14 +274,38 @@ func setEntryMonitoringIfNeeded(h *Handle) error {
 	return nil
 }
 
+// newFromEntries creates a Handle from entries and options.
+//
+// It takes ownership of entries and each *Entry (callers must pass freshly
+// created unmonitored entries and must not retain or mutate them afterwards).
+// Callers must ensure key IDs are unique.
 func newFromEntries(entries []*Entry, opts ...Option) (*Handle, error) {
-	var primaryKeyEntry *Entry = nil
-	for _, entry := range entries {
-		if entry.IsPrimary() {
-			primaryKeyEntry = entry
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("keyset.Handle: empty entries")
+	}
+	var primaryKeyEntry *Entry
+	for i, entry := range entries {
+		if entry == nil {
+			return nil, fmt.Errorf("keyset.Handle: entry %d is nil", i)
 		}
-		if entry.KeyStatus() == Unknown {
-			return nil, fmt.Errorf("keyset.Handle: unknown key status for key with id %d", entry.KeyID())
+		if entry.key == nil {
+			return nil, fmt.Errorf("keyset.Handle: entry %d has nil key", i)
+		}
+		if idReq, required := entry.key.IDRequirement(); required && idReq != entry.keyID {
+			return nil, fmt.Errorf("keyset.Handle: key requires ID %d, got %d", idReq, entry.keyID)
+		}
+		isValidStatus := entry.status == Enabled || entry.status == Disabled || entry.status == Destroyed
+		if !isValidStatus {
+			return nil, fmt.Errorf("keyset.Handle: invalid key status %v for key with id %d", entry.status, entry.keyID)
+		}
+		if entry.isPrimary {
+			if entry.status != Enabled {
+				return nil, fmt.Errorf("keyset.Handle: primary key with id %d must be enabled", entry.keyID)
+			}
+			if primaryKeyEntry != nil {
+				return nil, fmt.Errorf("keyset.Handle: multiple primary keys")
+			}
+			primaryKeyEntry = entry
 		}
 	}
 	if primaryKeyEntry == nil {

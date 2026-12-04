@@ -13,8 +13,8 @@
 // limitations under the License.
 
 // Package internal provides a coordination point for package keyset, package
-// insecurecleartextkeyset, and package testkeyset.  internal must only be
-// imported by these three packages.
+// insecurecleartextkeyset, package protokeysetformat, and package testkeyset.
+// internal must only be imported by these packages.
 package internal
 
 // KeysetHandle is a raw constructor of keyset.Handle.
@@ -22,3 +22,13 @@ var KeysetHandle any
 
 // KeysetMaterial returns the key material contained in a keyset.Handle.
 var KeysetMaterial any
+
+// NewUnmonitoredEntry creates an unmonitored keyset.Entry.
+var NewUnmonitoredEntry any
+
+// NewHandleFromEntries creates a keyset.Handle from entries and options.
+//
+// It takes ownership of the entries slice and each *keyset.Entry: callers must
+// pass freshly created unmonitored entries (from NewUnmonitoredEntry) and must
+// not retain or mutate them afterwards. Callers must ensure key IDs are unique.
+var NewHandleFromEntries any

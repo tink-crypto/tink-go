@@ -47,4 +47,6 @@ func keysetMaterial(h *Handle) *tinkpb.Keyset {
 func init() {
 	internal.KeysetHandle = newKeysetHandleFromProto
 	internal.KeysetMaterial = keysetMaterial
+	internal.NewUnmonitoredEntry = newUnmonitoredEntry
+	internal.NewHandleFromEntries = newFromEntries
 }
