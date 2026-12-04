@@ -20,6 +20,9 @@ import (
 	"fmt"
 	"iter"
 
+	"google.golang.org/protobuf/proto"
+	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -33,6 +36,70 @@ type ProtoSerializationConfig interface {
 	SerializeKey(k key.Key, _ internalapi.Token) (*protoserialization.KeySerialization, error)
 	// ParseKey parses a key from its proto serialization.
 	ParseKey(s *protoserialization.KeySerialization, _ internalapi.Token) (key.Key, error)
+}
+
+// Parse parses a binary-serialized proto keyset that may contain secret key
+// material.
+func Parse(b []byte, c ProtoSerializationConfig, _ insecuresecretdataaccess.Token, opts ...keyset.Option) (*keyset.Handle, error) {
+	if c == nil {
+		return nil, fmt.Errorf("protokeysetformat: nil ProtoSerializationConfig")
+	}
+	ks := &tinkpb.Keyset{}
+	if err := proto.Unmarshal(b, ks); err != nil {
+		return nil, fmt.Errorf("protokeysetformat: invalid keyset: %v", err)
+	}
+	return handleFromProto(ks, c, opts...)
+}
+
+var (
+	newUnmonitoredEntry  = internal.NewUnmonitoredEntry.(func(key.Key, bool, uint32, keyset.KeyStatus) *keyset.Entry)
+	newHandleFromEntries = internal.NewHandleFromEntries.(func([]*keyset.Entry, ...keyset.Option) (*keyset.Handle, error))
+)
+
+func idRequirement(protoKey *tinkpb.Keyset_Key) uint32 {
+	if protoKey.GetOutputPrefixType() == tinkpb.OutputPrefixType_RAW {
+		return 0
+	}
+	return protoKey.GetKeyId()
+}
+
+// handleFromProto creates a keyset handle from a proto keyset.
+func handleFromProto(ks *tinkpb.Keyset, c ProtoSerializationConfig, opts ...keyset.Option) (*keyset.Handle, error) {
+	if err := keyset.Validate(ks); err != nil {
+		return nil, fmt.Errorf("protokeysetformat: invalid keyset: %v", err)
+	}
+	entries := make([]*keyset.Entry, len(ks.GetKey()))
+	for i, protoKey := range ks.GetKey() {
+		idReq := idRequirement(protoKey)
+		serialization, err := protoserialization.NewKeySerialization(protoKey.GetKeyData(), protoKey.GetOutputPrefixType(), idReq)
+		if err != nil {
+			return nil, fmt.Errorf("protokeysetformat: %v", err)
+		}
+		k, err := c.ParseKey(serialization, internalapi.Token{})
+		if err != nil {
+			return nil, fmt.Errorf("protokeysetformat: %v", err)
+		}
+		status, err := keyStatusFromProto(protoKey.GetStatus())
+		if err != nil {
+			return nil, fmt.Errorf("protokeysetformat: %v", err)
+		}
+		isPrimary := protoKey.GetKeyId() == ks.GetPrimaryKeyId()
+		entries[i] = newUnmonitoredEntry(k, isPrimary, protoKey.GetKeyId(), status)
+	}
+	return newHandleFromEntries(entries, opts...)
+}
+
+func keyStatusFromProto(status tinkpb.KeyStatusType) (keyset.KeyStatus, error) {
+	switch status {
+	case tinkpb.KeyStatusType_ENABLED:
+		return keyset.Enabled, nil
+	case tinkpb.KeyStatusType_DISABLED:
+		return keyset.Disabled, nil
+	case tinkpb.KeyStatusType_DESTROYED:
+		return keyset.Destroyed, nil
+	default:
+		return keyset.Unknown, fmt.Errorf("unknown key status: %v", status)
+	}
 }
 
 func keyStatusToProto(status keyset.KeyStatus) (tinkpb.KeyStatusType, error) {
