@@ -19,6 +19,7 @@ package protokeysetformat
 import (
 	"fmt"
 	"iter"
+	"slices"
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
@@ -51,6 +52,23 @@ func Parse(b []byte, c ProtoSerializationConfig, _ insecuresecretdataaccess.Toke
 	return handleFromProto(ks, c, opts...)
 }
 
+// ParseWithoutSecret parses a binary-serialized proto keyset that does not
+// contain secret key material. It returns an error if the keyset contains
+// secret key material.
+func ParseWithoutSecret(b []byte, c ProtoSerializationConfig, opts ...keyset.Option) (*keyset.Handle, error) {
+	if c == nil {
+		return nil, fmt.Errorf("protokeysetformat: nil ProtoSerializationConfig")
+	}
+	ks := &tinkpb.Keyset{}
+	if err := proto.Unmarshal(b, ks); err != nil {
+		return nil, fmt.Errorf("protokeysetformat: invalid keyset: %v", err)
+	}
+	if hasSecrets(ks) {
+		return nil, fmt.Errorf("protokeysetformat: importing unencrypted secret key material is forbidden")
+	}
+	return handleFromProto(ks, c, opts...)
+}
+
 // Serialize serializes h, including secret key material, to Tink's binary proto
 // keyset format.
 //
@@ -59,6 +77,19 @@ func Serialize(h *keyset.Handle, c ProtoSerializationConfig, _ insecuresecretdat
 	ks, err := entriesToProto(monitoredEntries(h), c)
 	if err != nil {
 		return nil, err
+	}
+	return proto.Marshal(ks)
+}
+
+// SerializeWithoutSecret serializes h to Tink's binary proto keyset format. It
+// returns an error if h contains secret key material.
+func SerializeWithoutSecret(h *keyset.Handle, c ProtoSerializationConfig) ([]byte, error) {
+	ks, err := entriesToProto(unmonitoredEntries(h), c)
+	if err != nil {
+		return nil, err
+	}
+	if hasSecrets(ks) {
+		return nil, fmt.Errorf("protokeysetformat: exporting unencrypted secret key material is forbidden")
 	}
 	return proto.Marshal(ks)
 }
@@ -129,6 +160,17 @@ func entriesToProto(entries iter.Seq2[int, *keyset.Entry], c ProtoSerializationC
 		return nil, fmt.Errorf("protokeysetformat: invalid keyset: %v", err)
 	}
 	return &ks, nil
+}
+
+func hasSecrets(ks *tinkpb.Keyset) bool {
+	return slices.ContainsFunc(ks.GetKey(), func(protoKey *tinkpb.Keyset_Key) bool {
+		switch protoKey.GetKeyData().GetKeyMaterialType() {
+		case tinkpb.KeyData_ASYMMETRIC_PUBLIC, tinkpb.KeyData_REMOTE:
+			return false
+		default:
+			return true
+		}
+	})
 }
 
 func keyStatusFromProto(status tinkpb.KeyStatusType) (keyset.KeyStatus, error) {

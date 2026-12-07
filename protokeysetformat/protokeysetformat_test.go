@@ -42,7 +42,10 @@ import (
 )
 
 const (
-	testOnlyKeyTypeURL = "type.googleapis.com/google.crypto.tink.TestOnlyKey"
+	testOnlyKeyTypeURL       = "type.googleapis.com/google.crypto.tink.TestOnlyKey"
+	testOnlyPublicKeyTypeURL = "type.googleapis.com/google.crypto.tink.TestOnlyPublicKey"
+	testRemoteKeyTypeURL     = "type.googleapis.com/google.crypto.tink.TestRemoteKey"
+	testUnknownKeyTypeURL    = "type.googleapis.com/google.crypto.tink.TestUnknownMaterialKey"
 
 	// Binary serialization of a Tink Keyset proto with primary_key_id 0x01020304
 	// containing a single ENABLED TINK TestOnlyKey (version 0, key_value 0001..0f,
@@ -96,6 +99,18 @@ func mustNewTestConfig(t *testing.T) *config.Config {
 	}
 	if err := keytest.AddKeySerializer(b, internalapi.Token{}); err != nil {
 		t.Fatalf("keytest.AddKeySerializer() err = %v, want nil", err)
+	}
+	if err := keytest.AddPublicKeyParser(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPublicKeyParser() err = %v, want nil", err)
+	}
+	if err := keytest.AddPublicKeySerializer(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPublicKeySerializer() err = %v, want nil", err)
+	}
+	if err := keytest.AddPrivateKeyParser(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPrivateKeyParser() err = %v, want nil", err)
+	}
+	if err := keytest.AddPrivateKeySerializer(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddPrivateKeySerializer() err = %v, want nil", err)
 	}
 	if err := keytest.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
 		t.Fatalf("keytest.RegisterPrimitiveConstructor() err = %v, want nil", err)
@@ -772,5 +787,231 @@ func TestSerialize_Errors(t *testing.T) {
 				t.Errorf("protokeysetformat.Serialize(%s) err = nil, want error", tc.name)
 			}
 		})
+	}
+}
+
+func mustNewAsymmetricKeysetPair(t *testing.T) (privHandle, pubHandle *keyset.Handle) {
+	t.Helper()
+	tinkParams, err := keytest.NewAsymmetricParameters(keytest.VariantTink)
+	if err != nil {
+		t.Fatalf("keytest.NewAsymmetricParameters(VariantTink) err = %v, want nil", err)
+	}
+	rawParams, err := keytest.NewAsymmetricParameters(keytest.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("keytest.NewAsymmetricParameters(VariantNoPrefix) err = %v, want nil", err)
+	}
+	privTink, err := keytest.NewPrivateKey(secretdata.NewBytesFromData(testKeyBytes1, insecuresecretdataaccess.Token{}), 501, tinkParams)
+	if err != nil {
+		t.Fatalf("keytest.NewPrivateKey(privTink) err = %v, want nil", err)
+	}
+	privRaw, err := keytest.NewPrivateKey(secretdata.NewBytesFromData(testKeyBytes2, insecuresecretdataaccess.Token{}), 0, rawParams)
+	if err != nil {
+		t.Fatalf("keytest.NewPrivateKey(privRaw) err = %v, want nil", err)
+	}
+	km := keyset.NewManager()
+	if _, err := km.AddKeyWithOpts(privTink, internalapi.Token{}, keyset.WithFixedID(501), keyset.WithStatus(keyset.Enabled), keyset.AsPrimary()); err != nil {
+		t.Fatalf("km.AddKeyWithOpts(privTink) err = %v, want nil", err)
+	}
+	if _, err := km.AddKeyWithOpts(privRaw, internalapi.Token{}, keyset.WithFixedID(502), keyset.WithStatus(keyset.Disabled)); err != nil {
+		t.Fatalf("km.AddKeyWithOpts(privRaw) err = %v, want nil", err)
+	}
+	privHandle, err = km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+	pubHandle, err = privHandle.Public()
+	if err != nil {
+		t.Fatalf("privHandle.Public() err = %v, want nil", err)
+	}
+	return privHandle, pubHandle
+}
+
+func mustNewMaterialTypeOverrideConfig(t *testing.T, base *config.Config, typeURL string, materialType tinkpb.KeyData_KeyMaterialType) *config.Config {
+	t.Helper()
+	b := config.NewBuilder()
+	ser := funcKeySerializer(func(k key.Key) (*protoserialization.KeySerialization, error) {
+		ks, err := base.SerializeKey(k, internalapi.Token{})
+		if err != nil {
+			return nil, err
+		}
+		idReq, _ := ks.IDRequirement()
+		kd := &tinkpb.KeyData{
+			TypeUrl:         typeURL,
+			Value:           ks.KeyData().GetValue(),
+			KeyMaterialType: materialType,
+		}
+		return protoserialization.NewKeySerialization(kd, ks.OutputPrefixType(), idReq)
+	})
+	if err := config.AddKeySerializer[*keytest.PublicKey](b, ser, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddKeySerializer() err = %v, want nil", err)
+	}
+	par := funcKeyParser(func(s *protoserialization.KeySerialization) (key.Key, error) {
+		idReq, _ := s.IDRequirement()
+		kd := &tinkpb.KeyData{
+			TypeUrl:         testOnlyPublicKeyTypeURL,
+			Value:           s.KeyData().GetValue(),
+			KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PUBLIC,
+		}
+		pubKS, err := protoserialization.NewKeySerialization(kd, s.OutputPrefixType(), idReq)
+		if err != nil {
+			return nil, err
+		}
+		return base.ParseKey(pubKS, internalapi.Token{})
+	})
+	if err := config.AddKeyParser(b, typeURL, par, internalapi.Token{}); err != nil {
+		t.Fatalf("config.AddKeyParser() err = %v, want nil", err)
+	}
+	cfg := b.Build()
+	return &cfg
+}
+
+func TestSerializeAndParseWithoutSecret_AllowedKeyMaterial(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	_, pubHandle := mustNewAsymmetricKeysetPair(t)
+	remoteCfg := mustNewMaterialTypeOverrideConfig(t, cfg, testRemoteKeyTypeURL, tinkpb.KeyData_REMOTE)
+
+	for _, tc := range []struct {
+		name   string
+		handle *keyset.Handle
+		cfg    *config.Config
+	}{
+		{name: "asymmetric_public", handle: pubHandle, cfg: cfg},
+		{name: "remote", handle: pubHandle, cfg: remoteCfg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			serialized, err := protokeysetformat.SerializeWithoutSecret(tc.handle, tc.cfg)
+			if err != nil {
+				t.Fatalf("protokeysetformat.SerializeWithoutSecret(%s) err = %v, want nil", tc.name, err)
+			}
+			gotHandle, err := protokeysetformat.ParseWithoutSecret(serialized, tc.cfg)
+			if err != nil {
+				t.Fatalf("protokeysetformat.ParseWithoutSecret(%s) err = %v, want nil", tc.name, err)
+			}
+			if !gotHandle.Equal(tc.handle) {
+				t.Errorf("gotHandle.Equal(%s) = false, want true", tc.name)
+			}
+		})
+	}
+}
+
+func TestWithoutSecret_RejectsSecretAndUnknownKeyMaterial(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	symHandle := mustNewSingleKeyHandle(t)
+	privHandle, pubHandle := mustNewAsymmetricKeysetPair(t)
+	unknownCfg := mustNewMaterialTypeOverrideConfig(t, cfg, testUnknownKeyTypeURL, tinkpb.KeyData_UNKNOWN_KEYMATERIAL)
+	unrecognizedCfg := mustNewMaterialTypeOverrideConfig(t, cfg, testUnknownKeyTypeURL, tinkpb.KeyData_KeyMaterialType(99))
+
+	for _, tc := range []struct {
+		name   string
+		handle *keyset.Handle
+		cfg    *config.Config
+	}{
+		{name: "symmetric", handle: symHandle, cfg: cfg},
+		{name: "asymmetric_private", handle: privHandle, cfg: cfg},
+		{name: "unknown_keymaterial", handle: pubHandle, cfg: unknownCfg},
+		{name: "unrecognized_keymaterial", handle: pubHandle, cfg: unrecognizedCfg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protokeysetformat.SerializeWithoutSecret(tc.handle, tc.cfg); err == nil {
+				t.Errorf("protokeysetformat.SerializeWithoutSecret(%s) err = nil, want error", tc.name)
+			}
+			serialized, err := protokeysetformat.Serialize(tc.handle, tc.cfg, insecuresecretdataaccess.Token{})
+			if err != nil {
+				t.Fatalf("protokeysetformat.Serialize(%s) err = %v, want nil", tc.name, err)
+			}
+			if _, err := protokeysetformat.ParseWithoutSecret(serialized, tc.cfg); err == nil {
+				t.Errorf("protokeysetformat.ParseWithoutSecret(%s) err = nil, want error", tc.name)
+			}
+		})
+	}
+}
+
+func TestWireCompatibility_WithoutSecret(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	_, pubHandle := mustNewAsymmetricKeysetPair(t)
+
+	buf := &bytes.Buffer{}
+	if err := pubHandle.WriteWithNoSecrets(keyset.NewBinaryWriter(buf)); err != nil {
+		t.Fatalf("pubHandle.WriteWithNoSecrets() err = %v, want nil", err)
+	}
+	parsedFromLegacy, err := protokeysetformat.ParseWithoutSecret(buf.Bytes(), cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.ParseWithoutSecret(WriteWithNoSecrets) err = %v, want nil", err)
+	}
+	if !parsedFromLegacy.Equal(pubHandle) {
+		t.Errorf("parsedFromLegacy.Equal(pubHandle) = false, want true")
+	}
+
+	serialized, err := protokeysetformat.SerializeWithoutSecret(pubHandle, cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.SerializeWithoutSecret() err = %v, want nil", err)
+	}
+	readByLegacy, err := keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewReader(serialized)))
+	if err != nil {
+		t.Fatalf("keyset.ReadWithNoSecrets(SerializeWithoutSecret) err = %v, want nil", err)
+	}
+	if !readByLegacy.Equal(pubHandle) {
+		t.Errorf("readByLegacy.Equal(pubHandle) = false, want true")
+	}
+}
+
+func TestWithoutSecret_AnnotationsMonitoringAndErrors(t *testing.T) {
+	fakeClient := mustSetupFakeMonitoring(t)
+
+	cfg := mustNewTestConfig(t)
+	emptyCfg := config.NewBuilder().Build()
+	annotations := map[string]string{"env": "test"}
+	_, pubHandle := mustNewAsymmetricKeysetPair(t)
+	pubBytes, err := protokeysetformat.SerializeWithoutSecret(pubHandle, cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.SerializeWithoutSecret() err = %v, want nil", err)
+	}
+
+	annotatedPub, err := protokeysetformat.ParseWithoutSecret(pubBytes, cfg, keyset.WithAnnotations(annotations))
+	if err != nil {
+		t.Fatalf("protokeysetformat.ParseWithoutSecret(WithAnnotations) err = %v, want nil", err)
+	}
+	if diff := cmp.Diff(annotations, annotatedPub.Annotations(internalapi.Token{})); diff != "" {
+		t.Errorf("annotatedPub.Annotations() diff (-want +got):\n%s", diff)
+	}
+	if _, err := protokeysetformat.SerializeWithoutSecret(annotatedPub, cfg); err != nil {
+		t.Fatalf("protokeysetformat.SerializeWithoutSecret(annotatedPub) err = %v, want nil", err)
+	}
+	secretHandle := mustNewMultiKeyHandle(t, annotations)
+	if _, err := protokeysetformat.SerializeWithoutSecret(secretHandle, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeWithoutSecret(secretHandle) err = nil, want error")
+	}
+	if got := len(fakeClient.KeyExportsLogs()); got != 0 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) = %d, want 0", got)
+	}
+
+	opt := keyset.WithAnnotations(annotations)
+	if _, err := protokeysetformat.ParseWithoutSecret(pubBytes, cfg, opt, opt); err == nil {
+		t.Errorf("protokeysetformat.ParseWithoutSecret(duplicate WithAnnotations) err = nil, want error")
+	}
+	if _, err := protokeysetformat.ParseWithoutSecret(pubBytes, &emptyCfg); err == nil {
+		t.Errorf("protokeysetformat.ParseWithoutSecret(emptyCfg) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeWithoutSecret(pubHandle, &emptyCfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeWithoutSecret(emptyCfg) err = nil, want error")
+	}
+	if _, err := protokeysetformat.ParseWithoutSecret(pubBytes, nil); err == nil {
+		t.Errorf("protokeysetformat.ParseWithoutSecret(nil config) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeWithoutSecret(pubHandle, nil); err == nil {
+		t.Errorf("protokeysetformat.SerializeWithoutSecret(nil config) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeWithoutSecret(nil, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeWithoutSecret(nil handle) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeWithoutSecret(&keyset.Handle{}, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeWithoutSecret(empty handle) err = nil, want error")
+	}
+	dupKS := mustMarshalKeyset(t, &tinkpb.Keyset{PrimaryKeyId: 1, Key: []*tinkpb.Keyset_Key{
+		{KeyData: &tinkpb.KeyData{TypeUrl: testOnlyPublicKeyTypeURL, KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PUBLIC}, Status: tinkpb.KeyStatusType_ENABLED, KeyId: 1, OutputPrefixType: tinkpb.OutputPrefixType_TINK},
+		{KeyData: &tinkpb.KeyData{TypeUrl: testOnlyPublicKeyTypeURL, KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PUBLIC}, Status: tinkpb.KeyStatusType_ENABLED, KeyId: 1, OutputPrefixType: tinkpb.OutputPrefixType_TINK},
+	}})
+	if _, err := protokeysetformat.ParseWithoutSecret(dupKS, cfg); err == nil {
+		t.Errorf("protokeysetformat.ParseWithoutSecret(duplicate key IDs) err = nil, want error")
 	}
 }
