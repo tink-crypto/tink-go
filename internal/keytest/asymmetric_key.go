@@ -20,6 +20,8 @@ import (
 	"slices"
 
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 )
@@ -239,4 +241,9 @@ func createPrivateKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 		return nil, err
 	}
 	return NewPrivateKey(privateKeyBytes, idRequirement, testOnlyParams)
+}
+
+// AddPrivateKeyCreator adds a key creator for [*AsymmetricParameters] to b.
+func AddPrivateKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*AsymmetricParameters](b, createPrivateKey, t)
 }

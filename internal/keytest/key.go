@@ -18,6 +18,8 @@ import (
 	"bytes"
 	"fmt"
 
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/outputprefix"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
@@ -185,4 +187,9 @@ func createKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 		return nil, err
 	}
 	return NewKey(keyBytes, idRequirement, testOnlyParams)
+}
+
+// AddKeyCreator adds a key creator for [*Parameters] to b.
+func AddKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createKey, t)
 }

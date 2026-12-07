@@ -21,6 +21,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -458,5 +460,81 @@ func TestKeyCreator_FailsIfInvalidParameters(t *testing.T) {
 				t.Errorf("keygenregistry.CreateKey(%v, %v) err = nil, want error", tc.params, tc.idRequirement)
 			}
 		})
+	}
+}
+
+func TestConfigAddKeyCreator(t *testing.T) {
+	b := config.NewBuilder()
+	if err := keytest.AddKeyCreator(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddKeyCreator(b, internalapi.Token{}) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	for _, tc := range []struct {
+		name          string
+		variant       keytest.Variant
+		idRequirement uint32
+	}{
+		{
+			name:          "TINK",
+			variant:       keytest.VariantTink,
+			idRequirement: 123,
+		},
+		{
+			name:          "CRUNCHY",
+			variant:       keytest.VariantCrunchy,
+			idRequirement: 123,
+		},
+		{
+			name:          "NO_PREFIX",
+			variant:       keytest.VariantNoPrefix,
+			idRequirement: 0,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params := mustCreateParameters(t, tc.variant)
+			k, err := cfg.KeyFromParameters(params, tc.idRequirement, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("cfg.KeyFromParameters(%v, %d, internalapi.Token{}) err = %v, want nil", params, tc.idRequirement, err)
+			}
+			testOnlyKey, ok := k.(*keytest.Key)
+			if !ok {
+				t.Fatalf("cfg.KeyFromParameters(%v, %d, internalapi.Token{}) returned key of type %T, want %T", params, tc.idRequirement, k, (*keytest.Key)(nil))
+			}
+			idRequirement, hasIDRequirement := testOnlyKey.IDRequirement()
+			if wantRequired := tc.variant != keytest.VariantNoPrefix; idRequirement != tc.idRequirement || hasIDRequirement != wantRequired {
+				t.Errorf("testOnlyKey.IDRequirement() = (%v, %v), want (%v, %v)", idRequirement, hasIDRequirement, tc.idRequirement, wantRequired)
+			}
+			if got, want := testOnlyKey.KeyBytes().Len(), 16; got != want {
+				t.Errorf("testOnlyKey.KeyBytes().Len() = %d, want %d", got, want)
+			}
+			if !testOnlyKey.Parameters().Equal(params) {
+				t.Errorf("testOnlyKey.Parameters() = %v, want %v", testOnlyKey.Parameters(), params)
+			}
+
+			otherKey, err := cfg.KeyFromParameters(params, tc.idRequirement, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("cfg.KeyFromParameters(%v, %d, internalapi.Token{}) err = %v, want nil", params, tc.idRequirement, err)
+			}
+			if testOnlyKey.Equal(otherKey) {
+				t.Errorf("testOnlyKey.Equal(otherKey) = true, want false")
+			}
+		})
+	}
+}
+
+func TestConfigAddKeyCreator_FailsWithNilBuilder(t *testing.T) {
+	if err := keytest.AddKeyCreator(nil, internalapi.Token{}); err == nil {
+		t.Errorf("keytest.AddKeyCreator(nil, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestConfigAddKeyCreator_FailsIfCalledTwice(t *testing.T) {
+	b := config.NewBuilder()
+	if err := keytest.AddKeyCreator(b, internalapi.Token{}); err != nil {
+		t.Fatalf("first keytest.AddKeyCreator(b, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := keytest.AddKeyCreator(b, internalapi.Token{}); err == nil {
+		t.Errorf("second keytest.AddKeyCreator(b, internalapi.Token{}) err = nil, want error")
 	}
 }
