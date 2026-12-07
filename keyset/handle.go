@@ -27,6 +27,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/monitoring"
+	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/tink"
 
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -384,6 +385,27 @@ func NewHandle(kt *tinkpb.KeyTemplate) (*Handle, error) {
 		return nil, fmt.Errorf("keyset.Handle: cannot get keyset handle: %s", err)
 	}
 	return handle, nil
+}
+
+// NewHandleFromParameters creates a [Handle] containing a single primary key
+// generated from params using kgc.
+func NewHandleFromParameters(params key.Parameters, kgc KeyGenConfig, opts ...Option) (*Handle, error) {
+	if params == nil {
+		return nil, fmt.Errorf("keyset.NewHandleFromParameters: params is nil")
+	}
+	if kgc == nil {
+		return nil, fmt.Errorf("keyset.NewHandleFromParameters: kgc is nil")
+	}
+	keyID := random.GetRandomUint32()
+	idRequirement := uint32(0)
+	if params.HasIDRequirement() {
+		idRequirement = keyID
+	}
+	k, err := kgc.KeyFromParameters(params, idRequirement, internalapi.Token{})
+	if err != nil {
+		return nil, fmt.Errorf("keyset.NewHandleFromParameters: %v", err)
+	}
+	return newFromEntries([]*Entry{newUnmonitoredEntry(k, true, keyID, Enabled)}, opts...)
 }
 
 // NewHandleWithNoSecrets creates a new instance of KeysetHandle from the

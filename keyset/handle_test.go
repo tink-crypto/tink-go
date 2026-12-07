@@ -27,11 +27,13 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/monitoring"
@@ -2178,6 +2180,289 @@ func TestInternalNewHandleFromEntries_Failure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := newHandle(tc.entries, tc.opts...); err == nil {
 				t.Errorf("newHandle(%s) err = nil, want error", tc.name)
+			}
+		})
+	}
+}
+
+type stubKeyGenConfig struct {
+	keyFromParameters func(params key.Parameters, idRequirement uint32) (key.Key, error)
+}
+
+var _ keyset.KeyGenConfig = (*stubKeyGenConfig)(nil)
+
+func (c *stubKeyGenConfig) KeyFromParameters(params key.Parameters, idRequirement uint32, _ internalapi.Token) (key.Key, error) {
+	return c.keyFromParameters(params, idRequirement)
+}
+
+func mustNewKeyGenTestConfig(t *testing.T) *config.Config {
+	t.Helper()
+	b := config.NewBuilder()
+	if err := keytest.AddKeyCreator(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddKeyCreator() err = %v, want nil", err)
+	}
+	if err := keytest.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.RegisterPrimitiveConstructor() err = %v, want nil", err)
+	}
+	cfg := b.Build()
+	return &cfg
+}
+
+func mustNewKeytestParameters(t *testing.T, variant keytest.Variant) *keytest.Parameters {
+	t.Helper()
+	params, err := keytest.NewParameters(variant)
+	if err != nil {
+		t.Fatalf("keytest.NewParameters(%v) err = %v, want nil", variant, err)
+	}
+	return params
+}
+
+func TestNewHandleFromParameters(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	regCfg := &registryconfig.RegistryConfig{}
+
+	tests := []struct {
+		name    string
+		variant keytest.Variant
+		kgc     keyset.KeyGenConfig
+		pc      keyset.PrimitivesConfig
+	}{
+		{name: "config_tink", variant: keytest.VariantTink, kgc: cfg, pc: cfg},
+		{name: "config_crunchy", variant: keytest.VariantCrunchy, kgc: cfg, pc: cfg},
+		{name: "config_no_prefix", variant: keytest.VariantNoPrefix, kgc: cfg, pc: cfg},
+		{name: "registry_config_tink", variant: keytest.VariantTink, kgc: regCfg, pc: regCfg},
+		{name: "registry_config_crunchy", variant: keytest.VariantCrunchy, kgc: regCfg, pc: regCfg},
+		{name: "registry_config_no_prefix", variant: keytest.VariantNoPrefix, kgc: regCfg, pc: regCfg},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			params := mustNewKeytestParameters(t, tc.variant)
+			h, err := keyset.NewHandleFromParameters(params, tc.kgc)
+			if err != nil {
+				t.Fatalf("keyset.NewHandleFromParameters(%v, %T) err = %v, want nil", params, tc.kgc, err)
+			}
+			if got := h.Len(); got != 1 {
+				t.Fatalf("h.Len() = %d, want 1", got)
+			}
+			primary, err := h.Primary()
+			if err != nil {
+				t.Fatalf("h.Primary() err = %v, want nil", err)
+			}
+			entry, err := h.Entry(0)
+			if err != nil {
+				t.Fatalf("h.Entry(0) err = %v, want nil", err)
+			}
+			if !primary.Equal(entry) {
+				t.Errorf("h.Primary() = %v, want equal to h.Entry(0) = %v", primary, entry)
+			}
+			if !primary.IsPrimary() {
+				t.Errorf("primary.IsPrimary() = false, want true")
+			}
+			if got := primary.KeyStatus(); got != keyset.Enabled {
+				t.Errorf("primary.KeyStatus() = %v, want %v", got, keyset.Enabled)
+			}
+
+			k := primary.Key()
+			if !k.Parameters().Equal(params) {
+				t.Errorf("primary.Key().Parameters() = %v, want %v", k.Parameters(), params)
+			}
+			wantIDReq := uint32(0)
+			if params.HasIDRequirement() {
+				wantIDReq = primary.KeyID()
+			}
+			if idReq, hasIDReq := k.IDRequirement(); idReq != wantIDReq || hasIDReq != params.HasIDRequirement() {
+				t.Errorf("primary.Key().IDRequirement() = (%d, %v), want (%d, %v)", idReq, hasIDReq, wantIDReq, params.HasIDRequirement())
+			}
+
+			a, err := aead.NewWithConfig(h, tc.pc)
+			if err != nil {
+				t.Fatalf("aead.NewWithConfig(h, %T) err = %v, want nil", tc.pc, err)
+			}
+			plaintext := []byte("plaintext")
+			aad := []byte("aad")
+			ct, err := a.Encrypt(plaintext, aad)
+			if err != nil {
+				t.Fatalf("a.Encrypt(%q, %q) err = %v, want nil", plaintext, aad, err)
+			}
+			got, err := a.Decrypt(ct, aad)
+			if err != nil {
+				t.Fatalf("a.Decrypt(ct, %q) err = %v, want nil", aad, err)
+			}
+			if !bytes.Equal(got, plaintext) {
+				t.Errorf("a.Decrypt(ct, %q) = %q, want %q", aad, got, plaintext)
+			}
+		})
+	}
+}
+
+func TestNewHandleFromParameters_ProducesDistinctKeys(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	tests := []struct {
+		name    string
+		variant keytest.Variant
+	}{
+		{name: "tink", variant: keytest.VariantTink},
+		{name: "crunchy", variant: keytest.VariantCrunchy},
+		{name: "no_prefix", variant: keytest.VariantNoPrefix},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			params := mustNewKeytestParameters(t, tc.variant)
+			h1, err := keyset.NewHandleFromParameters(params, cfg)
+			if err != nil {
+				t.Fatalf("first keyset.NewHandleFromParameters(%v, cfg) err = %v, want nil", params, err)
+			}
+			h2, err := keyset.NewHandleFromParameters(params, cfg)
+			if err != nil {
+				t.Fatalf("second keyset.NewHandleFromParameters(%v, cfg) err = %v, want nil", params, err)
+			}
+			p1, err := h1.Primary()
+			if err != nil {
+				t.Fatalf("h1.Primary() err = %v, want nil", err)
+			}
+			p2, err := h2.Primary()
+			if err != nil {
+				t.Fatalf("h2.Primary() err = %v, want nil", err)
+			}
+			if p1.Key().Equal(p2.Key()) {
+				t.Errorf("two calls to keyset.NewHandleFromParameters(%v, cfg) produced equal keys: %v", params, p1.Key())
+			}
+		})
+	}
+}
+
+func TestNewHandleFromParameters_WithAnnotations(t *testing.T) {
+	t.Cleanup(func() { internalregistry.ClearMonitoringClient() })
+	fakeClient := fakemonitoring.NewClient("fake_client")
+	if err := internalregistry.RegisterMonitoringClient(fakeClient); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+
+	cfg := mustNewKeyGenTestConfig(t)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+	annotations := map[string]string{"env": "test"}
+
+	h, err := keyset.NewHandleFromParameters(params, cfg, keyset.WithAnnotations(annotations))
+	if err != nil {
+		t.Fatalf("keyset.NewHandleFromParameters(%v, cfg, WithAnnotations(%v)) err = %v, want nil", params, annotations, err)
+	}
+	if diff := cmp.Diff(annotations, h.Annotations(internalapi.Token{})); diff != "" {
+		t.Errorf("h.Annotations() diff (-want +got):\n%s", diff)
+	}
+	if got := len(fakeClient.KeyExportsLogs()); got != 0 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) before entry.Key() = %d, want 0", got)
+	}
+
+	entry, err := h.Primary()
+	if err != nil {
+		t.Fatalf("h.Primary() err = %v, want nil", err)
+	}
+	k := entry.Key()
+
+	wantInfo := &monitoring.KeysetInfo{
+		Annotations:  annotations,
+		PrimaryKeyID: entry.KeyID(),
+		Entries: []*monitoring.Entry{
+			{Status: monitoring.Enabled, KeyID: entry.KeyID(), Key: k},
+		},
+	}
+	want := []*fakemonitoring.LogKeyExport{
+		{
+			KeyID: entry.KeyID(),
+			Context: &monitoring.Context{
+				Primitive:   "keyset_handle",
+				APIFunction: "get_key",
+				KeysetInfo:  wantInfo,
+			},
+		},
+	}
+	if diff := cmp.Diff(want, fakeClient.KeyExportsLogs()); diff != "" {
+		t.Errorf("fakeClient.KeyExportsLogs() diff (-want +got):\n%s", diff)
+	}
+}
+
+func TestNewHandleFromParameters_Errors(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	emptyCfg := config.NewBuilder().Build()
+	tinkParams := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	errorCfg := &stubKeyGenConfig{
+		keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+			return nil, errors.New("key generation failed")
+		},
+	}
+	nilKeyCfg := &stubKeyGenConfig{
+		keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+			return nil, nil
+		},
+	}
+	wrongIDCfg := &stubKeyGenConfig{
+		keyFromParameters: func(_ key.Parameters, idRequirement uint32) (key.Key, error) {
+			wrongID := idRequirement ^ 1
+			if wrongID == 0 {
+				wrongID = 2
+			}
+			return keytest.NewKey(secretdata.NewBytesFromData(equalTestKeyBytes1, insecuresecretdataaccess.Token{}), wrongID, tinkParams)
+		},
+	}
+
+	dupOpt := keyset.WithAnnotations(map[string]string{"env": "test"})
+	tests := []struct {
+		name   string
+		params key.Parameters
+		kgc    keyset.KeyGenConfig
+		opts   []keyset.Option
+	}{
+		{
+			name:   "nil_params",
+			params: nil,
+			kgc:    cfg,
+		},
+		{
+			name:   "nil_kgc",
+			params: tinkParams,
+			kgc:    nil,
+		},
+		{
+			name:   "unregistered_params",
+			params: tinkParams,
+			kgc:    &emptyCfg,
+		},
+		{
+			name:   "key_from_parameters_error",
+			params: tinkParams,
+			kgc:    errorCfg,
+		},
+		{
+			name:   "key_from_parameters_returns_nil_key",
+			params: tinkParams,
+			kgc:    nilKeyCfg,
+		},
+		{
+			name:   "key_from_parameters_wrong_id_requirement",
+			params: tinkParams,
+			kgc:    wrongIDCfg,
+		},
+		{
+			name:   "nil_option",
+			params: tinkParams,
+			kgc:    cfg,
+			opts:   []keyset.Option{nil},
+		},
+		{
+			name:   "duplicate_with_annotations",
+			params: tinkParams,
+			kgc:    cfg,
+			opts:   []keyset.Option{dupOpt, dupOpt},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := keyset.NewHandleFromParameters(tc.params, tc.kgc, tc.opts...); err == nil {
+				t.Errorf("keyset.NewHandleFromParameters(%v, %T, %v) err = nil, want error", tc.params, tc.kgc, tc.opts)
 			}
 		})
 	}
