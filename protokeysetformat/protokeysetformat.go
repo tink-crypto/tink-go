@@ -51,6 +51,18 @@ func Parse(b []byte, c ProtoSerializationConfig, _ insecuresecretdataaccess.Toke
 	return handleFromProto(ks, c, opts...)
 }
 
+// Serialize serializes h, including secret key material, to Tink's binary proto
+// keyset format.
+//
+// Accessing the keys in h is logged as a key export.
+func Serialize(h *keyset.Handle, c ProtoSerializationConfig, _ insecuresecretdataaccess.Token) ([]byte, error) {
+	ks, err := entriesToProto(monitoredEntries(h), c)
+	if err != nil {
+		return nil, err
+	}
+	return proto.Marshal(ks)
+}
+
 var (
 	newUnmonitoredEntry  = internal.NewUnmonitoredEntry.(func(key.Key, bool, uint32, keyset.KeyStatus) *keyset.Entry)
 	newHandleFromEntries = internal.NewHandleFromEntries.(func([]*keyset.Entry, ...keyset.Option) (*keyset.Handle, error))
@@ -89,6 +101,36 @@ func handleFromProto(ks *tinkpb.Keyset, c ProtoSerializationConfig, opts ...keys
 	return newHandleFromEntries(entries, opts...)
 }
 
+func entriesToProto(entries iter.Seq2[int, *keyset.Entry], c ProtoSerializationConfig) (*tinkpb.Keyset, error) {
+	if c == nil {
+		return nil, fmt.Errorf("protokeysetformat: nil ProtoSerializationConfig")
+	}
+	var ks tinkpb.Keyset
+	for _, entry := range entries {
+		serialization, err := c.SerializeKey(entry.Key(), internalapi.Token{})
+		if err != nil {
+			return nil, fmt.Errorf("protokeysetformat: %v", err)
+		}
+		status, err := keyStatusToProto(entry.KeyStatus())
+		if err != nil {
+			return nil, fmt.Errorf("protokeysetformat: %v", err)
+		}
+		ks.Key = append(ks.Key, &tinkpb.Keyset_Key{
+			KeyData:          serialization.KeyData(),
+			Status:           status,
+			KeyId:            entry.KeyID(),
+			OutputPrefixType: serialization.OutputPrefixType(),
+		})
+		if entry.IsPrimary() {
+			ks.PrimaryKeyId = entry.KeyID()
+		}
+	}
+	if err := keyset.Validate(&ks); err != nil {
+		return nil, fmt.Errorf("protokeysetformat: invalid keyset: %v", err)
+	}
+	return &ks, nil
+}
+
 func keyStatusFromProto(status tinkpb.KeyStatusType) (keyset.KeyStatus, error) {
 	switch status {
 	case tinkpb.KeyStatusType_ENABLED:
@@ -115,19 +157,25 @@ func keyStatusToProto(status keyset.KeyStatus) (tinkpb.KeyStatusType, error) {
 	}
 }
 
-func unmonitoredEntries(h *keyset.Handle) iter.Seq2[int, *keyset.Entry] {
+func entries(h *keyset.Handle, monitored bool) iter.Seq2[int, *keyset.Entry] {
 	return func(yield func(int, *keyset.Entry) bool) {
 		for i := 0; i < h.Len(); i++ {
 			entry, err := h.Entry(i)
 			if err != nil {
 				return
 			}
-			if !yield(i, entry.ToUnmonitoredEntry(internalapi.Token{})) {
+			if !monitored {
+				entry = entry.ToUnmonitoredEntry(internalapi.Token{})
+			}
+			if !yield(i, entry) {
 				return
 			}
 		}
 	}
 }
+
+func monitoredEntries(h *keyset.Handle) iter.Seq2[int, *keyset.Entry]   { return entries(h, true) }
+func unmonitoredEntries(h *keyset.Handle) iter.Seq2[int, *keyset.Entry] { return entries(h, false) }
 
 // KeysetInfo returns the KeysetInfo of a keyset handle.
 func KeysetInfo(h *keyset.Handle, c ProtoSerializationConfig) (*tinkpb.KeysetInfo, error) {

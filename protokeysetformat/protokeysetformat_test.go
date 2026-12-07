@@ -34,6 +34,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/monitoring"
 	"github.com/tink-crypto/tink-go/v2/protokeysetformat"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/testing/fakemonitoring"
@@ -77,6 +78,14 @@ var _ protoserialization.KeyParser = funcKeyParser(nil)
 
 func (f funcKeyParser) ParseKey(s *protoserialization.KeySerialization) (key.Key, error) {
 	return f(s)
+}
+
+type funcKeySerializer func(key.Key) (*protoserialization.KeySerialization, error)
+
+var _ protoserialization.KeySerializer = funcKeySerializer(nil)
+
+func (f funcKeySerializer) SerializeKey(k key.Key) (*protoserialization.KeySerialization, error) {
+	return f(k)
 }
 
 func mustNewTestConfig(t *testing.T) *config.Config {
@@ -578,6 +587,189 @@ func TestParse_InvalidParsedKey(t *testing.T) {
 			badCfg := b.Build()
 			if _, err := protokeysetformat.Parse(tinkKS, &badCfg, insecuresecretdataaccess.Token{}); err == nil {
 				t.Errorf("protokeysetformat.Parse(%s) err = nil, want error", tc.name)
+			}
+		})
+	}
+}
+
+func TestSerialize_RoundTripAndWireCompatibility(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	singleHandle := mustNewSingleKeyHandle(t)
+	multiHandle := mustNewMultiKeyHandle(t, nil)
+
+	for _, tc := range []struct {
+		name   string
+		handle *keyset.Handle
+	}{
+		{name: "single_key", handle: singleHandle},
+		{name: "multi_key", handle: multiHandle},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			serialized, err := protokeysetformat.Serialize(tc.handle, cfg, insecuresecretdataaccess.Token{})
+			if err != nil {
+				t.Fatalf("protokeysetformat.Serialize(%s) err = %v, want nil", tc.name, err)
+			}
+			gotHandle, err := protokeysetformat.Parse(serialized, cfg, insecuresecretdataaccess.Token{})
+			if err != nil {
+				t.Fatalf("protokeysetformat.Parse(%s) err = %v, want nil", tc.name, err)
+			}
+			if !gotHandle.Equal(tc.handle) {
+				t.Errorf("gotHandle.Equal(%s) = false, want true", tc.name)
+			}
+			readByLegacy, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewReader(serialized)))
+			if err != nil {
+				t.Fatalf("insecurecleartextkeyset.Read(%s) err = %v, want nil", tc.name, err)
+			}
+			if !readByLegacy.Equal(tc.handle) {
+				t.Errorf("readByLegacy.Equal(%s) = false, want true", tc.name)
+			}
+		})
+	}
+}
+
+func TestSerialize_TestVector(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	k := mustNewTestKey(t, keytest.VariantTink, []byte{
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+		0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+	}, 0x01020304)
+	km := keyset.NewManager()
+	if _, err := km.AddKeyWithOpts(k, internalapi.Token{}, keyset.WithFixedID(0x01020304), keyset.WithStatus(keyset.Enabled), keyset.AsPrimary()); err != nil {
+		t.Fatalf("km.AddKeyWithOpts() err = %v, want nil", err)
+	}
+	handle, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+
+	got, err := protokeysetformat.Serialize(handle, cfg, insecuresecretdataaccess.Token{})
+	if err != nil {
+		t.Fatalf("protokeysetformat.Serialize() err = %v, want nil", err)
+	}
+	wantBytes, err := hex.DecodeString(hexSerializedTestVectorKeyset)
+	if err != nil {
+		t.Fatalf("hex.DecodeString() err = %v, want nil", err)
+	}
+	if diff := cmp.Diff(wantBytes, got); diff != "" {
+		t.Errorf("protokeysetformat.Serialize() diff (-want +got):\n%s", diff)
+	}
+}
+
+func TestSerialize_Monitoring(t *testing.T) {
+	fakeClient := mustSetupFakeMonitoring(t)
+
+	cfg := mustNewTestConfig(t)
+	k1 := mustNewTestKey(t, keytest.VariantTink, testKeyBytes1, 101)
+	k2 := mustNewTestKey(t, keytest.VariantTink, testKeyBytes2, 202)
+	k3 := mustNewTestKey(t, keytest.VariantNoPrefix, testKeyBytes1, 0)
+	k4 := mustNewTestKey(t, keytest.VariantCrunchy, testKeyBytes2, 404)
+	annotations := map[string]string{"env": "test"}
+
+	km := keyset.NewManager()
+	if _, err := km.AddKeyWithOpts(k1, internalapi.Token{}, keyset.WithFixedID(101), keyset.WithStatus(keyset.Disabled)); err != nil {
+		t.Fatalf("km.AddKeyWithOpts(k1) err = %v, want nil", err)
+	}
+	if _, err := km.AddKeyWithOpts(k2, internalapi.Token{}, keyset.WithFixedID(202), keyset.WithStatus(keyset.Enabled), keyset.AsPrimary()); err != nil {
+		t.Fatalf("km.AddKeyWithOpts(k2) err = %v, want nil", err)
+	}
+	if _, err := km.AddKeyWithOpts(k3, internalapi.Token{}, keyset.WithFixedID(303), keyset.WithStatus(keyset.Enabled)); err != nil {
+		t.Fatalf("km.AddKeyWithOpts(k3) err = %v, want nil", err)
+	}
+	if _, err := km.AddKeyWithOpts(k4, internalapi.Token{}, keyset.WithFixedID(404), keyset.WithStatus(keyset.Destroyed)); err != nil {
+		t.Fatalf("km.AddKeyWithOpts(k4) err = %v, want nil", err)
+	}
+	if err := km.SetAnnotations(annotations); err != nil {
+		t.Fatalf("km.SetAnnotations() err = %v, want nil", err)
+	}
+	handle, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+
+	if _, err := protokeysetformat.Serialize(handle, cfg, insecuresecretdataaccess.Token{}); err != nil {
+		t.Fatalf("protokeysetformat.Serialize() err = %v, want nil", err)
+	}
+
+	wantCtx := &monitoring.Context{
+		Primitive:   "keyset_handle",
+		APIFunction: "get_key",
+		KeysetInfo: &monitoring.KeysetInfo{
+			Annotations:  annotations,
+			PrimaryKeyID: 202,
+			Entries: []*monitoring.Entry{
+				{KeyID: 101, Status: monitoring.Disabled, Key: k1},
+				{KeyID: 202, Status: monitoring.Enabled, Key: k2},
+				{KeyID: 303, Status: monitoring.Enabled, Key: k3},
+				{KeyID: 404, Status: monitoring.Destroyed, Key: k4},
+			},
+		},
+	}
+	wantLogs := []*fakemonitoring.LogKeyExport{
+		{KeyID: 101, Context: wantCtx},
+		{KeyID: 202, Context: wantCtx},
+		{KeyID: 303, Context: wantCtx},
+		{KeyID: 404, Context: wantCtx},
+	}
+	if diff := cmp.Diff(wantLogs, fakeClient.KeyExportsLogs()); diff != "" {
+		t.Errorf("Serialize() KeyExportsLogs diff (-want +got):\n%s", diff)
+	}
+}
+
+func TestSerialize_Errors(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	handle := mustNewSingleKeyHandle(t)
+	emptyCfg := config.NewBuilder().Build()
+
+	for _, tc := range []struct {
+		name   string
+		handle *keyset.Handle
+		cfg    protokeysetformat.ProtoSerializationConfig
+	}{
+		{name: "unregistered_key_type", handle: handle, cfg: &emptyCfg},
+		{name: "nil_config", handle: handle, cfg: nil},
+		{name: "nil_handle", handle: nil, cfg: cfg},
+		{name: "empty_handle", handle: &keyset.Handle{}, cfg: cfg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protokeysetformat.Serialize(tc.handle, tc.cfg, insecuresecretdataaccess.Token{}); err == nil {
+				t.Errorf("protokeysetformat.Serialize(%s) err = nil, want error", tc.name)
+			}
+		})
+	}
+
+	k := mustNewTestKey(t, keytest.VariantTink, testKeyBytes1, 0x11223344)
+	ks, err := cfg.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("cfg.SerializeKey() err = %v, want nil", err)
+	}
+	kd := ks.KeyData()
+
+	nilKD, err := protoserialization.NewKeySerialization(nil, tinkpb.OutputPrefixType_TINK, 0x11223344)
+	if err != nil {
+		t.Fatalf("protoserialization.NewKeySerialization(nilKD) err = %v, want nil", err)
+	}
+	unknownPrefix, err := protoserialization.NewKeySerialization(kd, tinkpb.OutputPrefixType_UNKNOWN_PREFIX, 0x11223344)
+	if err != nil {
+		t.Fatalf("protoserialization.NewKeySerialization(unknownPrefix) err = %v, want nil", err)
+	}
+	for _, tc := range []struct {
+		name       string
+		serializer protoserialization.KeySerializer
+	}{
+		{name: "serialize_key_error", serializer: funcKeySerializer(func(key.Key) (*protoserialization.KeySerialization, error) {
+			return nil, errors.New("serialize failure")
+		})},
+		{name: "nil_key_data", serializer: funcKeySerializer(func(key.Key) (*protoserialization.KeySerialization, error) { return nilKD, nil })},
+		{name: "unknown_prefix", serializer: funcKeySerializer(func(key.Key) (*protoserialization.KeySerialization, error) { return unknownPrefix, nil })},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := config.NewBuilder()
+			if err := config.AddKeySerializer[*keytest.Key](b, tc.serializer, internalapi.Token{}); err != nil {
+				t.Fatalf("config.AddKeySerializer() err = %v, want nil", err)
+			}
+			badCfg := b.Build()
+			if _, err := protokeysetformat.Serialize(handle, &badCfg, insecuresecretdataaccess.Token{}); err == nil {
+				t.Errorf("protokeysetformat.Serialize(%s) err = nil, want error", tc.name)
 			}
 		})
 	}
