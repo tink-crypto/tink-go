@@ -1384,3 +1384,102 @@ func TestKeysetManagerSetAnnotations(t *testing.T) {
 		}
 	})
 }
+
+func TestKeysetManager_NewManagerFromHandle_MarksExistingKeyIDsAsUsed(t *testing.T) {
+	baseManager := keyset.NewManager()
+	keyID1, err := baseManager.AddKeyWithOpts(&testKey{
+		params: testParameters{hasIDRequirement: true},
+		id:     100,
+	}, internalapi.Token{}, keyset.AsPrimary())
+	if err != nil {
+		t.Fatalf("baseManager.AddKeyWithOpts() err = %v, want nil", err)
+	}
+	keyID2, err := baseManager.AddKeyWithOpts(&testKey{
+		params: testParameters{hasIDRequirement: false},
+	}, internalapi.Token{}, keyset.WithFixedID(200))
+	if err != nil {
+		t.Fatalf("baseManager.AddKeyWithOpts() err = %v, want nil", err)
+	}
+	handle, err := baseManager.Handle()
+	if err != nil {
+		t.Fatalf("baseManager.Handle() err = %v, want nil", err)
+	}
+
+	manager := keyset.NewManagerFromHandle(handle)
+	for _, existingID := range []uint32{keyID1, keyID2} {
+		if _, err := manager.AddKey(&testKey{
+			params: testParameters{hasIDRequirement: true},
+			id:     existingID,
+		}); err == nil {
+			t.Errorf("manager.AddKey(id=%d) err = nil, want error", existingID)
+		}
+		if _, err := manager.AddKeyWithOpts(&testKey{
+			params: testParameters{hasIDRequirement: false},
+		}, internalapi.Token{}, keyset.WithFixedID(existingID)); err == nil {
+			t.Errorf("manager.AddKeyWithOpts(WithFixedID(%d)) err = nil, want error", existingID)
+		}
+	}
+}
+
+func TestKeysetManager_Add_MarksGeneratedKeyIDAsUsed(t *testing.T) {
+	rawTemplate := mac.HMACSHA256Tag128KeyTemplate()
+	rawTemplate.OutputPrefixType = tinkpb.OutputPrefixType_RAW
+
+	tests := []struct {
+		name     string
+		template *tinkpb.KeyTemplate
+	}{
+		{
+			name:     "tink_prefix",
+			template: mac.HMACSHA256Tag128KeyTemplate(),
+		},
+		{
+			name:     "raw_prefix",
+			template: rawTemplate,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := keyset.NewManager()
+			keyID, err := manager.Add(tc.template)
+			if err != nil {
+				t.Fatalf("manager.Add(%q) err = %v, want nil", tc.name, err)
+			}
+
+			if _, err := manager.AddKey(&testKey{
+				params: testParameters{hasIDRequirement: true},
+				id:     keyID,
+			}); err == nil {
+				t.Errorf("manager.AddKey(id=%d) err = nil, want error", keyID)
+			}
+			if _, err := manager.AddKeyWithOpts(&testKey{
+				params: testParameters{hasIDRequirement: false},
+			}, internalapi.Token{}, keyset.WithFixedID(keyID)); err == nil {
+				t.Errorf("manager.AddKeyWithOpts(WithFixedID(%d)) err = nil, want error", keyID)
+			}
+		})
+	}
+}
+
+func TestKeysetManager_AddKey_MarksRandomKeyIDAsUsed(t *testing.T) {
+	manager := keyset.NewManager()
+	keyID, err := manager.AddKey(&testKey{
+		params: testParameters{hasIDRequirement: false},
+	})
+	if err != nil {
+		t.Fatalf("manager.AddKey() err = %v, want nil", err)
+	}
+
+	if _, err := manager.AddKey(&testKey{
+		params: testParameters{hasIDRequirement: true},
+		id:     keyID,
+	}); err == nil {
+		t.Errorf("manager.AddKey(id=%d) err = nil, want error", keyID)
+	}
+	if _, err := manager.AddKeyWithOpts(&testKey{
+		params: testParameters{hasIDRequirement: false},
+	}, internalapi.Token{}, keyset.WithFixedID(keyID)); err == nil {
+		t.Errorf("manager.AddKeyWithOpts(WithFixedID(%d)) err = nil, want error", keyID)
+	}
+}

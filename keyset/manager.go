@@ -25,7 +25,6 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
-	"github.com/tink-crypto/tink-go/v2/subtle/random"
 
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -59,16 +58,16 @@ func fromKeysetEntries(entries []*Entry) []*entry {
 // Manager manages a Keyset-proto, with convenience methods that rotate, disable, enable or destroy keys.
 // Note: It is not thread-safe.
 type Manager struct {
-	entries           []*entry
-	unavailableKeyIDs map[uint32]bool // set of key IDs that are not available for new keys
-	annotations       map[string]string
+	entries     []*entry
+	idGenerator *idGenerator
+	annotations map[string]string
 }
 
 // NewManager creates a new instance with an empty Keyset.
 func NewManager() *Manager {
 	ret := new(Manager)
 	ret.entries = make([]*entry, 0)
-	ret.unavailableKeyIDs = make(map[uint32]bool)
+	ret.idGenerator = newIDGenerator()
 	return ret
 }
 
@@ -76,10 +75,11 @@ func NewManager() *Manager {
 func NewManagerFromHandle(kh *Handle) *Manager {
 	ret := new(Manager)
 	ret.entries = fromKeysetEntries(kh.entries)
-	ret.unavailableKeyIDs = make(map[uint32]bool)
+	idg := newIDGenerator()
 	for _, e := range ret.entries {
-		ret.unavailableKeyIDs[e.fixedID] = true
+		idg.setUsed(e.fixedID)
 	}
+	ret.idGenerator = idg
 	return ret
 }
 
@@ -97,7 +97,7 @@ func (km *Manager) Add(kt *tinkpb.KeyTemplate) (uint32, error) {
 		return 0, errors.New("keyset.Manager: cannot add key to nil keyset")
 	}
 
-	keyID := km.newRandomKeyID()
+	keyID := km.idGenerator.next()
 	idRequirement := uint32(0)
 	if kt.GetOutputPrefixType() != tinkpb.OutputPrefixType_RAW {
 		idRequirement = keyID
@@ -225,14 +225,14 @@ func (km *Manager) AddKeyWithOpts(key key.Key, _ internalapi.Token, opts ...KeyO
 	var keyID uint32
 	if e.hasFixedID {
 		// Use the fixed ID if not already in use.
-		if _, found := km.unavailableKeyIDs[e.fixedID]; found {
+		if !km.idGenerator.canUse(e.fixedID) {
 			return 0, fmt.Errorf("keyset.Manager: key already has ID %d", e.fixedID)
 		}
 		keyID = e.fixedID
-		km.unavailableKeyIDs[keyID] = true
+		km.idGenerator.setUsed(e.fixedID)
 	} else {
 		// Use a random ID.
-		keyID = km.newRandomKeyID()
+		keyID = km.idGenerator.next()
 	}
 	e.fixedID = keyID
 	km.entries = append(km.entries, e)
@@ -350,15 +350,4 @@ func (km *Manager) Handle() (*Handle, error) {
 		entries[i] = newUnmonitoredEntry(e.key, e.isPrimary, e.fixedID, e.status)
 	}
 	return newFromEntries(entries, WithAnnotations(km.annotations))
-}
-
-// newRandomKeyID generates a key id that has not been used by any key in the keyset.
-func (km *Manager) newRandomKeyID() uint32 {
-	for {
-		newRandomID := random.GetRandomUint32()
-		if _, found := km.unavailableKeyIDs[newRandomID]; !found {
-			km.unavailableKeyIDs[newRandomID] = true
-			return newRandomID
-		}
-	}
 }
