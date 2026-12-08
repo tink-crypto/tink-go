@@ -17,7 +17,6 @@ package testkeyset_test
 import (
 	"testing"
 
-	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/testkeyset"
@@ -45,7 +44,7 @@ func mustCreateTestKeysetHandle(t *testing.T) *keyset.Handle {
 }
 
 func TestNewHandleCallsAreConsistent(t *testing.T) {
-	ks := insecurecleartextkeyset.KeysetMaterial(mustCreateTestKeysetHandle(t))
+	ks := testkeyset.KeysetMaterial(mustCreateTestKeysetHandle(t))
 	handle1, err := testkeyset.NewHandle(ks)
 	if err != nil {
 		t.Fatalf("testkeyset.NewHandle() err = %v, want nil", err)

@@ -117,10 +117,10 @@ func TestConvertHandleKeysetIntoProtoKeyset(t *testing.T) {
 	wantKeyset := writer.Keyset
 
 	// can be replaced by this:
-	gotKeyset := insecurecleartextkeyset.KeysetMaterial(handle)
+	gotKeyset := testkeyset.KeysetMaterial(handle)
 
 	if !proto.Equal(gotKeyset, wantKeyset) {
-		t.Errorf("insecurecleartextkeyset.KeysetMaterial(handle) = %v, want %v", gotKeyset, wantKeyset)
+		t.Errorf("testkeyset.KeysetMaterial(handle) = %v, want %v", gotKeyset, wantKeyset)
 	}
 }
 
