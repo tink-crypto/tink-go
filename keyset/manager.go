@@ -142,18 +142,17 @@ func (km *Manager) Add(kt *tinkpb.KeyTemplate) (uint32, error) {
 
 // KeyOpts is an interface for options that can be applied to a key.
 type KeyOpts interface {
-	apply(*entry) error
+	apply(*entry)
 }
 
-type keyOpts func(*entry) error
+type keyOpts func(*entry)
 
-func (o keyOpts) apply(e *entry) error { return o(e) }
+func (o keyOpts) apply(e *entry) { o(e) }
 
 // WithStatus sets the status of the key.
 func WithStatus(status KeyStatus) KeyOpts {
-	return keyOpts(func(e *entry) error {
+	return keyOpts(func(e *entry) {
 		e.status = status
-		return nil
 	})
 }
 
@@ -162,22 +161,16 @@ func WithStatus(status KeyStatus) KeyOpts {
 // NOTE: It is preferable to add keys with ID requirements or fixed IDs before
 // adding keys without ID requirements to reduce the risk of ID collisions.
 func WithFixedID(id uint32) KeyOpts {
-	return keyOpts(func(e *entry) error {
-		idReq, isRequired := e.key.IDRequirement()
-		if isRequired && idReq != id {
-			return fmt.Errorf("keyset.Manager: key requires ID %d, but WithFixedID was given ID %d", idReq, id)
-		}
+	return keyOpts(func(e *entry) {
 		e.fixedID = id
 		e.hasFixedID = true
-		return nil
 	})
 }
 
 // AsPrimary sets the key as primary.
 func AsPrimary() KeyOpts {
-	return keyOpts(func(e *entry) error {
+	return keyOpts(func(e *entry) {
 		e.isPrimary = true
-		return nil
 	})
 }
 
@@ -193,20 +186,20 @@ func (km *Manager) AddKeyWithOpts(key key.Key, _ internalapi.Token, opts ...KeyO
 		return 0, fmt.Errorf("keyset.Manager: key is nil")
 	}
 
-	// By default, use the key's ID requirement if it is set. Otherwise, use a
-	// random ID.
-	idReq, isRequired := key.IDRequirement()
 	e := &entry{
-		key:        key,
-		fixedID:    idReq,
-		hasFixedID: isRequired,
-		status:     Enabled, // Default status is Enabled.
+		key:    key,
+		status: Enabled, // Default status is Enabled.
 	}
 	// Apply options.
 	for _, opt := range opts {
-		if err := opt.apply(e); err != nil {
-			return 0, err
+		opt.apply(e)
+	}
+	if idReq, isRequired := key.IDRequirement(); isRequired {
+		if e.hasFixedID && e.fixedID != idReq {
+			return 0, fmt.Errorf("keyset.Manager: key requires ID %d, but WithFixedID was given ID %d", idReq, e.fixedID)
 		}
+		e.fixedID = idReq
+		e.hasFixedID = true
 	}
 
 	if e.status == Unknown {
