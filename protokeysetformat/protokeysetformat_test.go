@@ -16,6 +16,7 @@ package protokeysetformat_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -38,6 +39,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/protokeysetformat"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/testing/fakemonitoring"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
@@ -54,6 +56,15 @@ const (
 	hexSerializedTestVectorKeyset = "088486880812550a4a0a32747970652e676f6f676c65617069732e636f6d2f676f6f676c" +
 		"652e63727970746f2e74696e6b2e546573744f6e6c794b65791212121000010203040506" +
 		"0708090a0b0c0d0e0f1801100118848688082001"
+
+	// Binary serialization of an EncryptedKeyset proto containing
+	// hexSerializedTestVectorKeyset encrypted with C++ DummyAead("keyset encryption aead")
+	// and associated data "associatedData" (prefix "22:14:keyset encryption aeadassociatedData").
+	// Matches EncryptedKeysetTestVector in third_party/tink/cc/core/proto_keyset_format_test.cc.
+	hexSerializedEncryptedTestVectorKeyset = "12860132323a31343a6b657973657420656e6372797074696f6e20616561646173736f63" +
+		"696174656444617461088486880812550a4a0a32747970652e676f6f676c65617069732e" +
+		"636f6d2f676f6f676c652e63727970746f2e74696e6b2e546573744f6e6c794b65791212" +
+		"1210000102030405060708090a0b0c0d0e0f1801100118848688082001"
 )
 
 var (
@@ -1013,5 +1024,304 @@ func TestWithoutSecret_AnnotationsMonitoringAndErrors(t *testing.T) {
 	}})
 	if _, err := protokeysetformat.ParseWithoutSecret(dupKS, cfg); err == nil {
 		t.Errorf("protokeysetformat.ParseWithoutSecret(duplicate key IDs) err = nil, want error")
+	}
+}
+
+type aeadWithContext struct {
+	aead tink.AEAD
+}
+
+var _ tink.AEADWithContext = (*aeadWithContext)(nil)
+
+func (a *aeadWithContext) EncryptWithContext(ctx context.Context, plaintext, associatedData []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return a.aead.Encrypt(plaintext, associatedData)
+}
+
+func (a *aeadWithContext) DecryptWithContext(ctx context.Context, ciphertext, associatedData []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return a.aead.Decrypt(ciphertext, associatedData)
+}
+
+func mustNewTestKEK(t *testing.T) tink.AEADWithContext {
+	t.Helper()
+	k := mustNewTestKey(t, keytest.VariantTink, testKeyBytes1, 0x55667788)
+	a, err := keytest.NewAEAD(k)
+	if err != nil {
+		t.Fatalf("keytest.NewAEAD() err = %v, want nil", err)
+	}
+	return &aeadWithContext{aead: a}
+}
+
+func TestSerializeAndParseEncrypted_RoundTripAndOmitsKeysetInfo(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	wantHandle := mustNewMultiKeyHandle(t, nil)
+	kek := mustNewTestKEK(t)
+
+	for _, tc := range []struct {
+		name string
+		ad   []byte
+	}{
+		{name: "with_ad", ad: []byte("keyset_associated_data")},
+		{name: "empty_ad", ad: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			encrypted, err := protokeysetformat.SerializeEncrypted(ctx, wantHandle, kek, tc.ad, cfg)
+			if err != nil {
+				t.Fatalf("protokeysetformat.SerializeEncrypted() err = %v, want nil", err)
+			}
+
+			encryptedProto := &tinkpb.EncryptedKeyset{}
+			if err := proto.Unmarshal(encrypted, encryptedProto); err != nil {
+				t.Fatalf("proto.Unmarshal(encrypted) err = %v, want nil", err)
+			}
+			if gotInfo := encryptedProto.GetKeysetInfo(); gotInfo != nil {
+				t.Errorf("encryptedProto.GetKeysetInfo() = %v, want nil", gotInfo)
+			}
+			if len(encryptedProto.GetEncryptedKeyset()) == 0 {
+				t.Errorf("len(encryptedProto.GetEncryptedKeyset()) = 0, want > 0")
+			}
+
+			gotHandle, err := protokeysetformat.ParseEncrypted(ctx, encrypted, kek, tc.ad, cfg)
+			if err != nil {
+				t.Fatalf("protokeysetformat.ParseEncrypted() err = %v, want nil", err)
+			}
+			if !gotHandle.Equal(wantHandle) {
+				t.Errorf("gotHandle.Equal(wantHandle) = false, want true")
+			}
+		})
+	}
+}
+
+func TestWireCompatibility_Encrypted(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	wantHandle := mustNewMultiKeyHandle(t, nil)
+	kek := mustNewTestKEK(t)
+	ad := []byte("associated_data")
+	ctx := t.Context()
+
+	buf := &bytes.Buffer{}
+	if err := wantHandle.WriteWithContext(ctx, keyset.NewBinaryWriter(buf), kek, ad); err != nil {
+		t.Fatalf("wantHandle.WriteWithContext() err = %v, want nil", err)
+	}
+	parsedFromLegacy, err := protokeysetformat.ParseEncrypted(ctx, buf.Bytes(), kek, ad, cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.ParseEncrypted(WriteWithContext) err = %v, want nil", err)
+	}
+	if !parsedFromLegacy.Equal(wantHandle) {
+		t.Errorf("parsedFromLegacy.Equal(wantHandle) = false, want true")
+	}
+
+	serialized, err := protokeysetformat.SerializeEncrypted(ctx, wantHandle, kek, ad, cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.SerializeEncrypted() err = %v, want nil", err)
+	}
+	readByLegacy, err := keyset.ReadWithContext(ctx, keyset.NewBinaryReader(bytes.NewReader(serialized)), kek, ad)
+	if err != nil {
+		t.Fatalf("keyset.ReadWithContext(SerializeEncrypted) err = %v, want nil", err)
+	}
+	if !readByLegacy.Equal(wantHandle) {
+		t.Errorf("readByLegacy.Equal(wantHandle) = false, want true")
+	}
+}
+
+func TestEncrypted_AnnotationsMonitoringAndErrors(t *testing.T) {
+	fakeClient := mustSetupFakeMonitoring(t)
+
+	cfg := mustNewTestConfig(t)
+	emptyCfg := config.NewBuilder().Build()
+	annotations := map[string]string{"env": "test"}
+	handle := mustNewMultiKeyHandle(t, annotations)
+	kek := mustNewTestKEK(t)
+	ad := []byte("associated_data")
+	ctx := t.Context()
+
+	encrypted, err := protokeysetformat.SerializeEncrypted(ctx, handle, kek, ad, cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.SerializeEncrypted() err = %v, want nil", err)
+	}
+	if got := len(fakeClient.KeyExportsLogs()); got != 0 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) after SerializeEncrypted = %d, want 0", got)
+	}
+
+	parsed, err := protokeysetformat.ParseEncrypted(ctx, encrypted, kek, ad, cfg, keyset.WithAnnotations(annotations))
+	if err != nil {
+		t.Fatalf("protokeysetformat.ParseEncrypted(WithAnnotations) err = %v, want nil", err)
+	}
+	if diff := cmp.Diff(annotations, parsed.Annotations(internalapi.Token{})); diff != "" {
+		t.Errorf("parsed.Annotations() diff (-want +got):\n%s", diff)
+	}
+	opt := keyset.WithAnnotations(annotations)
+	if _, err := protokeysetformat.ParseEncrypted(ctx, encrypted, kek, ad, cfg, opt, opt); err == nil {
+		t.Errorf("protokeysetformat.ParseEncrypted(duplicate WithAnnotations) err = nil, want error")
+	}
+
+	canceledCtx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := protokeysetformat.SerializeEncrypted(canceledCtx, handle, kek, ad, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeEncrypted(canceledCtx) err = nil, want error")
+	}
+	if _, err := protokeysetformat.ParseEncrypted(canceledCtx, encrypted, kek, ad, cfg); err == nil {
+		t.Errorf("protokeysetformat.ParseEncrypted(canceledCtx) err = nil, want error")
+	}
+
+	encryptedProto := &tinkpb.EncryptedKeyset{}
+	if err := proto.Unmarshal(encrypted, encryptedProto); err != nil {
+		t.Fatalf("proto.Unmarshal(encrypted) err = %v, want nil", err)
+	}
+	corruptCT := bytes.Clone(encryptedProto.GetEncryptedKeyset())
+	corruptCT[0] ^= 0x01
+	corruptBytes, err := proto.Marshal(&tinkpb.EncryptedKeyset{EncryptedKeyset: corruptCT})
+	if err != nil {
+		t.Fatalf("proto.Marshal(corruptCT) err = %v, want nil", err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		data []byte
+		kek  tink.AEADWithContext
+		ad   []byte
+		cfg  protokeysetformat.ProtoSerializationConfig
+	}{
+		{name: "wrong_ad", data: encrypted, kek: kek, ad: []byte("wrong"), cfg: cfg},
+		{name: "corrupt_ciphertext", data: corruptBytes, kek: kek, ad: ad, cfg: cfg},
+		{name: "invalid_outer_proto", data: []byte{0xff, 0xff, 0xff}, kek: kek, ad: ad, cfg: cfg},
+		{name: "empty_bytes", data: []byte{}, kek: kek, ad: ad, cfg: cfg},
+		{name: "nil_kek", data: encrypted, kek: nil, ad: ad, cfg: cfg},
+		{name: "nil_config", data: encrypted, kek: kek, ad: ad, cfg: nil},
+		{name: "unregistered_key", data: encrypted, kek: kek, ad: ad, cfg: &emptyCfg},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protokeysetformat.ParseEncrypted(t.Context(), tc.data, tc.kek, tc.ad, tc.cfg); err == nil {
+				t.Errorf("protokeysetformat.ParseEncrypted(%s) err = nil, want error", tc.name)
+			}
+		})
+	}
+
+	if _, err := protokeysetformat.SerializeEncrypted(ctx, handle, nil, ad, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeEncrypted(nil kek) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeEncrypted(ctx, handle, kek, ad, nil); err == nil {
+		t.Errorf("protokeysetformat.SerializeEncrypted(nil config) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeEncrypted(ctx, handle, kek, ad, &emptyCfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeEncrypted(emptyCfg) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeEncrypted(ctx, nil, kek, ad, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeEncrypted(nil handle) err = nil, want error")
+	}
+	if _, err := protokeysetformat.SerializeEncrypted(ctx, &keyset.Handle{}, kek, ad, cfg); err == nil {
+		t.Errorf("protokeysetformat.SerializeEncrypted(empty handle) err = nil, want error")
+	}
+}
+
+// ccDummyAEADWithContext implements Tink C++ DummyAead's wire format:
+// "<len(name)>:<len(associatedData)>:<name><associatedData><plaintext>".
+// Go's testutil.DummyAEAD uses encoding/gob, so this type enables testing
+// against C++ DummyAead encrypted keyset vectors.
+type ccDummyAEADWithContext struct {
+	name string
+}
+
+var _ tink.AEADWithContext = (*ccDummyAEADWithContext)(nil)
+
+func (a *ccDummyAEADWithContext) prefix(associatedData []byte) []byte {
+	p := fmt.Appendf(nil, "%d:%d:%s", len(a.name), len(associatedData), a.name)
+	return append(p, associatedData...)
+}
+
+func (a *ccDummyAEADWithContext) EncryptWithContext(ctx context.Context, plaintext, associatedData []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return append(a.prefix(associatedData), plaintext...), nil
+}
+
+func (a *ccDummyAEADWithContext) DecryptWithContext(ctx context.Context, ciphertext, associatedData []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	pt, ok := bytes.CutPrefix(ciphertext, a.prefix(associatedData))
+	if !ok {
+		return nil, fmt.Errorf("ccDummyAEADWithContext: ciphertext prefix mismatch")
+	}
+	return bytes.Clone(pt), nil
+}
+
+func TestParseEncrypted_TestVector(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	encrypted, err := hex.DecodeString(hexSerializedEncryptedTestVectorKeyset)
+	if err != nil {
+		t.Fatalf("hex.DecodeString() err = %v, want nil", err)
+	}
+	kek := &ccDummyAEADWithContext{name: "keyset encryption aead"}
+	ad := []byte("associatedData")
+
+	gotHandle, err := protokeysetformat.ParseEncrypted(t.Context(), encrypted, kek, ad, cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.ParseEncrypted() err = %v, want nil", err)
+	}
+	if gotHandle.Len() != 1 {
+		t.Fatalf("gotHandle.Len() = %d, want 1", gotHandle.Len())
+	}
+	entry, err := gotHandle.Entry(0)
+	if err != nil {
+		t.Fatalf("gotHandle.Entry(0) err = %v, want nil", err)
+	}
+	wantKey := mustNewTestKey(t, keytest.VariantTink, []byte{
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+		0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+	}, 0x01020304)
+	if !entry.IsPrimary() {
+		t.Errorf("entry.IsPrimary() = false, want true")
+	}
+	if entry.KeyStatus() != keyset.Enabled {
+		t.Errorf("entry.KeyStatus() = %v, want %v", entry.KeyStatus(), keyset.Enabled)
+	}
+	if entry.KeyID() != 0x01020304 {
+		t.Errorf("entry.KeyID() = %#x, want 0x01020304", entry.KeyID())
+	}
+	if !entry.Key().Equal(wantKey) {
+		t.Errorf("entry.Key().Equal(wantKey) = false, want true")
+	}
+
+	if _, err := protokeysetformat.ParseEncrypted(t.Context(), encrypted, kek, []byte("wrongAssociatedData"), cfg); err == nil {
+		t.Errorf("protokeysetformat.ParseEncrypted(wrong AD) err = nil, want error")
+	}
+	if _, err := protokeysetformat.ParseEncrypted(t.Context(), encrypted, &ccDummyAEADWithContext{name: "wrong aead"}, ad, cfg); err == nil {
+		t.Errorf("protokeysetformat.ParseEncrypted(wrong KEK) err = nil, want error")
+	}
+}
+
+func TestSerializeEncrypted_TestVector(t *testing.T) {
+	cfg := mustNewTestConfig(t)
+	k := mustNewTestKey(t, keytest.VariantTink, []byte{
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+		0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+	}, 0x01020304)
+	km := keyset.NewManager()
+	if _, err := km.AddKeyWithOpts(k, internalapi.Token{}, keyset.WithFixedID(0x01020304), keyset.WithStatus(keyset.Enabled), keyset.AsPrimary()); err != nil {
+		t.Fatalf("km.AddKeyWithOpts() err = %v, want nil", err)
+	}
+	handle, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+
+	got, err := protokeysetformat.SerializeEncrypted(t.Context(), handle, &ccDummyAEADWithContext{name: "keyset encryption aead"}, []byte("associatedData"), cfg)
+	if err != nil {
+		t.Fatalf("protokeysetformat.SerializeEncrypted() err = %v, want nil", err)
+	}
+	wantBytes, err := hex.DecodeString(hexSerializedEncryptedTestVectorKeyset)
+	if err != nil {
+		t.Fatalf("hex.DecodeString() err = %v, want nil", err)
+	}
+	if diff := cmp.Diff(wantBytes, got); diff != "" {
+		t.Errorf("protokeysetformat.SerializeEncrypted() diff (-want +got):\n%s", diff)
 	}
 }

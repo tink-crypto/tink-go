@@ -17,6 +17,7 @@
 package protokeysetformat
 
 import (
+	"context"
 	"fmt"
 	"iter"
 	"slices"
@@ -28,6 +29,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
@@ -69,6 +71,26 @@ func ParseWithoutSecret(b []byte, c ProtoSerializationConfig, opts ...keyset.Opt
 	return handleFromProto(ks, c, opts...)
 }
 
+// ParseEncrypted parses a binary-serialized encrypted proto keyset
+// ([tinkpb.EncryptedKeyset]), decrypting it with kek and associated data ad.
+func ParseEncrypted(ctx context.Context, b []byte, kek tink.AEADWithContext, ad []byte, c ProtoSerializationConfig, opts ...keyset.Option) (*keyset.Handle, error) {
+	if kek == nil {
+		return nil, fmt.Errorf("protokeysetformat: nil key encryption AEAD")
+	}
+	if c == nil {
+		return nil, fmt.Errorf("protokeysetformat: nil ProtoSerializationConfig")
+	}
+	encryptedKeyset := &tinkpb.EncryptedKeyset{}
+	if err := proto.Unmarshal(b, encryptedKeyset); err != nil {
+		return nil, fmt.Errorf("protokeysetformat: invalid encrypted keyset: %v", err)
+	}
+	decrypted, err := kek.DecryptWithContext(ctx, encryptedKeyset.GetEncryptedKeyset(), ad)
+	if err != nil {
+		return nil, fmt.Errorf("protokeysetformat: decryption failed: %v", err)
+	}
+	return Parse(decrypted, c, insecuresecretdataaccess.Token{}, opts...)
+}
+
 // Serialize serializes h, including secret key material, to Tink's binary proto
 // keyset format.
 //
@@ -92,6 +114,30 @@ func SerializeWithoutSecret(h *keyset.Handle, c ProtoSerializationConfig) ([]byt
 		return nil, fmt.Errorf("protokeysetformat: exporting unencrypted secret key material is forbidden")
 	}
 	return proto.Marshal(ks)
+}
+
+// SerializeEncrypted serializes h to Tink's binary encrypted proto keyset
+// format ([tinkpb.EncryptedKeyset]), encrypting the keyset with kek and
+// associated data ad.
+func SerializeEncrypted(ctx context.Context, h *keyset.Handle, kek tink.AEADWithContext, ad []byte, c ProtoSerializationConfig) ([]byte, error) {
+	if kek == nil {
+		return nil, fmt.Errorf("protokeysetformat: nil key encryption AEAD")
+	}
+	ks, err := entriesToProto(unmonitoredEntries(h), c)
+	if err != nil {
+		return nil, err
+	}
+	serialized, err := proto.Marshal(ks)
+	if err != nil {
+		return nil, fmt.Errorf("protokeysetformat: %v", err)
+	}
+	encrypted, err := kek.EncryptWithContext(ctx, serialized, ad)
+	if err != nil {
+		return nil, fmt.Errorf("protokeysetformat: encryption failed: %v", err)
+	}
+	return proto.Marshal(&tinkpb.EncryptedKeyset{
+		EncryptedKeyset: encrypted,
+	})
 }
 
 var (
