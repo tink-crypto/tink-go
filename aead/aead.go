@@ -15,6 +15,20 @@
 // Package aead provides implementations of the AEAD primitive.
 //
 // AEAD encryption assures the confidentiality and authenticity of the data. This primitive is CPA secure.
+//
+// # Predefined parameters
+//
+// The AEAD key type packages provide functions that return commonly used
+// parameters, which can be passed to keyset.NewHandleFromParameters:
+//
+//   - aesgcm: Key128Params, Key128NoPrefixParams, Key256Params and
+//     Key256NoPrefixParams.
+//   - aesgcmsiv: Key128Params, Key256Params and Key256NoPrefixParams.
+//   - xaesgcm: Nonce192Params, Nonce192NoPrefixParams, Nonce160Params and
+//     Nonce160NoPrefixParams.
+//   - aesctrhmac: AES128SHA256Tag128Params and AES256SHA256Tag256Params.
+//   - chacha20poly1305: TinkParams.
+//   - xchacha20poly1305: TinkParams.
 package aead
 
 import (
