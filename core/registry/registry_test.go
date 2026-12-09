@@ -111,35 +111,6 @@ func TestNewKeyData(t *testing.T) {
 	}
 }
 
-func TestNewKey(t *testing.T) {
-	// test-only legacy template
-	legacyTemplate := keytest.TinkLegacyKeyTemplate()
-	key, err := registry.NewKey(legacyTemplate)
-	if err != nil {
-		t.Fatalf("registry.NewKey(%v) err = %s, want nil", legacyTemplate, err)
-	}
-	legacyKey, ok := key.(*testonlypb.TestOnlyLegacyKey)
-	if !ok {
-		t.Fatalf("registry.NewKey(%v) = %T, want *testonlypb.TestOnlyLegacyKey", legacyTemplate, key)
-	}
-	legacyFormat := new(testonlypb.TestOnlyKeyFormat)
-	if err := proto.Unmarshal(legacyTemplate.Value, legacyFormat); err != nil {
-		t.Errorf("proto.Unmarshal() err = %s, want nil", err)
-	}
-	if legacyFormat.KeySize != uint32(len(legacyKey.KeyValue)) {
-		t.Errorf("len(legacyKey.KeyValue) = %d, want %d", len(legacyKey.KeyValue), legacyFormat.KeySize)
-	}
-	// nil
-	if _, err := registry.NewKey(nil); err == nil {
-		t.Errorf("registry.NewKey(nil) succeeded, want error")
-	}
-	// unregistered type url
-	template := &tinkpb.KeyTemplate{TypeUrl: "some url", Value: []byte{0}}
-	if _, err := registry.NewKey(template); err == nil {
-		t.Errorf("registry.NewKey(%v) succeeded, want error", template)
-	}
-}
-
 func TestPrimitiveFromKeyData(t *testing.T) {
 	// test-only legacy keydata
 	keyData := &tinkpb.KeyData{

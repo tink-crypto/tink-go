@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"sync"
 
-	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/syncmap"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -73,20 +72,6 @@ func NewKeyData(template *tinkpb.KeyTemplate) (*tinkpb.KeyData, error) {
 		return nil, err
 	}
 	return keyManager.NewKeyData(template.Value)
-}
-
-// NewKey generates a new key for the given key template.
-//
-// Deprecated: use [NewKeyData] instead.
-func NewKey(template *tinkpb.KeyTemplate) (proto.Message, error) {
-	if template == nil {
-		return nil, fmt.Errorf("registry.NewKey: invalid key template")
-	}
-	keyManager, err := GetKeyManager(template.TypeUrl)
-	if err != nil {
-		return nil, err
-	}
-	return keyManager.NewKey(template.Value)
 }
 
 // PrimitiveFromKeyData creates a new primitive for the key given in the given KeyData.
