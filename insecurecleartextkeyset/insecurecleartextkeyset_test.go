@@ -16,6 +16,7 @@ package insecurecleartextkeyset_test
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -243,5 +244,51 @@ func TestHandleFromReaderWithoutAnnotationsDoesNotGetMonitored(t *testing.T) {
 	logger.Log(primary.KeyID(), len("some_data"))
 	if len(client.Events()) != 0 {
 		t.Errorf("len(client.Events()) = %d, want 0", len(client.Events()))
+	}
+}
+
+func TestLegacyKeysetHandleFailsWithInvalidKeyset(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ks   *tinkpb.Keyset
+	}{
+		{name: "nil_keyset", ks: nil},
+		{name: "empty_keyset", ks: &tinkpb.Keyset{}},
+	} {
+		t.Run(fmt.Sprintf("keyset_%v", tc.name), func(t *testing.T) {
+			if got := insecurecleartextkeyset.KeysetHandle(tc.ks); got != nil {
+				t.Errorf("insecurecleartextkeyset.KeysetHandle(%v) = %v, want nil", tc.ks, got)
+			}
+		})
+	}
+
+}
+
+func TestKeysetMaterialLogsKeyExport(t *testing.T) {
+	t.Cleanup(internalregistry.ClearMonitoringClient)
+	client := fakemonitoring.NewClient("fake_client")
+	if err := internalregistry.RegisterMonitoringClient(client); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+	handle := mustCreateTestKeysetHandle(t)
+	buff := &bytes.Buffer{}
+	if err := insecurecleartextkeyset.Write(handle, keyset.NewBinaryWriter(buff)); err != nil {
+		t.Fatalf("insecurecleartextkeyset.Write() err = %v, want nil", err)
+	}
+	annotatedHandle, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(buff), keyset.WithAnnotations(map[string]string{"foo": "bar"}))
+	if err != nil {
+		t.Fatalf("insecurecleartextkeyset.Read() err = %v, want nil", err)
+	}
+	primary, err := annotatedHandle.Primary()
+	if err != nil {
+		t.Fatalf("annotatedHandle.Primary() err = %v, want nil", err)
+	}
+	_ = insecurecleartextkeyset.KeysetMaterial(annotatedHandle)
+	logs := client.KeyExportsLogs()
+	if len(logs) != 1 {
+		t.Fatalf("len(client.KeyExportsLogs()) = %d, want 1", len(logs))
+	}
+	if logs[0].KeyID != primary.KeyID() {
+		t.Errorf("client.KeyExportsLogs()[0].KeyID = %d, want %d", logs[0].KeyID, primary.KeyID())
 	}
 }

@@ -22,15 +22,15 @@ package insecurecleartextkeyset
 import (
 	"errors"
 
-	"github.com/tink-crypto/tink-go/v2/internal"
+	"google.golang.org/protobuf/proto"
+	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/protokeysetformat"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
 var (
-	keysetHandle   = internal.KeysetHandle.(func(*tinkpb.Keyset, ...keyset.Option) (*keyset.Handle, error))
-	keysetMaterial = internal.KeysetMaterial.(func(*keyset.Handle) *tinkpb.Keyset)
-
 	errInvalidKeyset = errors.New("insecurecleartextkeyset: invalid keyset")
 	errInvalidHandle = errors.New("insecurecleartextkeyset: invalid handle")
 	errInvalidReader = errors.New("insecurecleartextkeyset: invalid reader")
@@ -91,4 +91,30 @@ func KeysetHandle(ks *tinkpb.Keyset) *keyset.Handle {
 		return nil
 	}
 	return kh
+}
+
+func keysetHandle(ks *tinkpb.Keyset, opts ...keyset.Option) (*keyset.Handle, error) {
+	if ks == nil {
+		return nil, errInvalidKeyset
+	}
+	serialized, err := proto.Marshal(ks)
+	if err != nil {
+		return nil, err
+	}
+	return protokeysetformat.Parse(serialized, &registryconfig.RegistryConfig{}, insecuresecretdataaccess.Token{}, opts...)
+}
+
+func keysetMaterial(h *keyset.Handle) *tinkpb.Keyset {
+	if h == nil {
+		return nil
+	}
+	serialized, err := protokeysetformat.Serialize(h, &registryconfig.RegistryConfig{}, insecuresecretdataaccess.Token{})
+	if err != nil {
+		return nil
+	}
+	ks := &tinkpb.Keyset{}
+	if err := proto.Unmarshal(serialized, ks); err != nil {
+		return nil
+	}
+	return ks
 }
