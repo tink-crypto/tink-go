@@ -297,35 +297,35 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsLogSignVerify(t *testing.T) {
 	got := client.Events()
 	wantVerifyKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: pubHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, pubHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  pubHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, pubHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, pubHandle, pubHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, pubHandle, mustPrimaryKeyID(t, pubHandle)),
 			},
 		},
 	}
 	wantSignKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, privHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, privHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, privHandle, mustPrimaryKeyID(t, privHandle)),
 			},
 		},
 	}
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("public_key_sign", "sign", wantSignKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(data),
 		},
 		{
 			Context:  monitoring.NewContext("public_key_verify", "verify", wantVerifyKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(data),
 		},
 	}
@@ -394,12 +394,12 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsSignFailureIsLogged(t *testing
 				"sign",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 						},
 					},
 				),
@@ -452,12 +452,12 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsVerifyFailureIsLogged(t *testi
 				"verify",
 				monitoring.NewKeysetInfo(
 					annotations,
-					pubHandle.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, pubHandle),
 					[]*monitoring.Entry{
 						{
-							KeyID:  pubHandle.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, pubHandle),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, pubHandle, pubHandle.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, pubHandle, mustPrimaryKeyID(t, pubHandle)),
 						},
 					},
 				),
@@ -954,4 +954,14 @@ func mustKey(t *testing.T, kh *keyset.Handle, keyID uint32) key.Key {
 	}
 	t.Fatalf("key with ID %d not found in keyset handle", keyID)
 	return nil
+}
+
+// mustPrimaryKeyID returns the ID of the primary key in h.
+func mustPrimaryKeyID(t *testing.T, h *keyset.Handle) uint32 {
+	t.Helper()
+	p, err := h.Primary()
+	if err != nil {
+		t.Fatalf("h.Primary() err = %v, want nil", err)
+	}
+	return p.KeyID()
 }
