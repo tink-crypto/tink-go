@@ -227,23 +227,23 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsLogsEncryptionDecryptionWithPr
 	got := client.Events()
 	wantKeysetInfo := monitoring.NewKeysetInfo(
 		annotations,
-		kh.KeysetInfo().GetPrimaryKeyId(),
+		mustPrimaryKeyID(t, kh),
 		[]*monitoring.Entry{
 			{
 				Status: monitoring.Enabled,
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				KeyID:  mustPrimaryKeyID(t, kh),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 		},
 	)
 	want := []*fakemonitoring.LogEvent{
 		{
-			KeyID:    mh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, mh),
 			NumBytes: len(pt),
 			Context:  monitoring.NewContext("daead", "encrypt", wantKeysetInfo),
 		},
 		{
-			KeyID:    mh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, mh),
 			NumBytes: len(ct),
 			Context:  monitoring.NewContext("daead", "decrypt", wantKeysetInfo),
 		},
@@ -293,12 +293,12 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsLogsEncryptionDecryptionWithou
 	got := client.Events()
 	wantKeysetInfo := monitoring.NewKeysetInfo(
 		annotations,
-		kh.KeysetInfo().GetPrimaryKeyId(),
+		mustPrimaryKeyID(t, kh),
 		[]*monitoring.Entry{
 			{
 				Status: monitoring.Enabled,
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				KeyID:  mustPrimaryKeyID(t, kh),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 		},
 	)
@@ -372,11 +372,11 @@ func TestFactoryWithMonitoringPrimitiveWithMultipleKeysLogsEncryptionDecryption(
 		t.Errorf("len(client.Failures()) = %d, want 0", failures)
 	}
 	got := client.Events()
-	wantKeysetInfo := monitoring.NewKeysetInfo(annotations, kh.KeysetInfo().GetPrimaryKeyId(), []*monitoring.Entry{
+	wantKeysetInfo := monitoring.NewKeysetInfo(annotations, mustPrimaryKeyID(t, kh), []*monitoring.Entry{
 		{
-			KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:  mustPrimaryKeyID(t, kh),
 			Status: monitoring.Enabled,
-			Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+			Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 		},
 		{
 			KeyID:  keyIDs[2],
@@ -391,7 +391,7 @@ func TestFactoryWithMonitoringPrimitiveWithMultipleKeysLogsEncryptionDecryption(
 	})
 	want := []*fakemonitoring.LogEvent{
 		{
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(data),
 			Context: monitoring.NewContext(
 				"daead",
@@ -400,7 +400,7 @@ func TestFactoryWithMonitoringPrimitiveWithMultipleKeysLogsEncryptionDecryption(
 			),
 		},
 		{
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(ct),
 			Context: monitoring.NewContext(
 				"daead",
@@ -470,12 +470,12 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsEncryptionFailureIsLogged(t *t
 				"encrypt",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 						},
 					},
 				),
@@ -522,12 +522,12 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsDecryptionFailureIsLogged(t *t
 				"decrypt",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 						},
 					},
 				),
@@ -590,38 +590,38 @@ func TestFactoryWithMonitoringMultiplePrimitivesLogOperations(t *testing.T) {
 	got := client.Events()
 	want := []*fakemonitoring.LogEvent{
 		{
-			KeyID:    kh1.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh1),
 			NumBytes: len(d1),
 			Context: monitoring.NewContext(
 				"daead",
 				"encrypt",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh1.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh1),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh1.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh1),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh1, kh1.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh1, mustPrimaryKeyID(t, kh1)),
 						},
 					},
 				),
 			),
 		},
 		{
-			KeyID:    kh2.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh2),
 			NumBytes: len(d2),
 			Context: monitoring.NewContext(
 				"daead",
 				"encrypt",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh2.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh2),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh2.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh2),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh2, kh2.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh2, mustPrimaryKeyID(t, kh2)),
 						},
 					},
 				),
@@ -951,4 +951,13 @@ func mustKey(t *testing.T, kh *keyset.Handle, keyID uint32) key.Key {
 	}
 	t.Fatalf("key with ID %d not found in keyset handle", keyID)
 	return nil
+}
+
+func mustPrimaryKeyID(t *testing.T, kh *keyset.Handle) uint32 {
+	t.Helper()
+	primary, err := kh.Primary()
+	if err != nil {
+		t.Fatalf("kh.Primary() err = %v, want nil", err)
+	}
+	return primary.KeyID()
 }
