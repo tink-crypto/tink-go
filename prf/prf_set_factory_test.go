@@ -279,12 +279,12 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsComputePRFFailureIsLogged(t *t
 					Annotations: annotations,
 					Entries: []*monitoring.Entry{
 						{
-							KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 						},
 					},
-					PrimaryKeyID: kh.KeysetInfo().GetPrimaryKeyId(),
+					PrimaryKeyID: mustPrimaryKeyID(t, kh),
 				},
 			),
 		},
@@ -338,12 +338,12 @@ func TestPrimitiveFactoryIndividualPrfWithAnnotatonsLogsCompute(t *testing.T) {
 	}
 	got := client.Events()
 	wantKeysetInfo := &monitoring.KeysetInfo{
-		PrimaryKeyID: kh.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, kh),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, kh),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 			{
 				KeyID:  hmac512KeyID,
@@ -361,17 +361,17 @@ func TestPrimitiveFactoryIndividualPrfWithAnnotatonsLogsCompute(t *testing.T) {
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("prf", "compute", wantKeysetInfo),
-			KeyID:    kh.KeysetInfo().GetKeyInfo()[0].GetKeyId(),
+			KeyID:    mustKeyIDAt(t, kh, 0),
 			NumBytes: len("input_data"),
 		},
 		{
 			Context:  monitoring.NewContext("prf", "compute", wantKeysetInfo),
-			KeyID:    kh.KeysetInfo().GetKeyInfo()[1].GetKeyId(),
+			KeyID:    mustKeyIDAt(t, kh, 1),
 			NumBytes: len("input_data"),
 		},
 		{
 			Context:  monitoring.NewContext("prf", "compute", wantKeysetInfo),
-			KeyID:    kh.KeysetInfo().GetKeyInfo()[2].GetKeyId(),
+			KeyID:    mustKeyIDAt(t, kh, 2),
 			NumBytes: len("input_data"),
 		},
 	}
@@ -413,12 +413,12 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsLogsComputePRF(t *testing.T) {
 	}
 	got := client.Events()
 	wantKeysetInfo := &monitoring.KeysetInfo{
-		PrimaryKeyID: kh.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, kh),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, kh),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 		},
 		Annotations: annotations,
@@ -426,7 +426,7 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsLogsComputePRF(t *testing.T) {
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("prf", "compute", wantKeysetInfo),
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(data),
 		},
 	}
@@ -551,4 +551,24 @@ func mustKey(t *testing.T, kh *keyset.Handle, keyID uint32) key.Key {
 	}
 	t.Fatalf("key with ID %d not found in keyset handle", keyID)
 	return nil
+}
+
+// mustPrimaryKeyID returns the ID of the primary key in h.
+func mustPrimaryKeyID(t *testing.T, h *keyset.Handle) uint32 {
+	t.Helper()
+	p, err := h.Primary()
+	if err != nil {
+		t.Fatalf("h.Primary() err = %v, want nil", err)
+	}
+	return p.KeyID()
+}
+
+// mustKeyIDAt returns the ID of the key at index i in h.
+func mustKeyIDAt(t *testing.T, h *keyset.Handle, i int) uint32 {
+	t.Helper()
+	e, err := h.Entry(i)
+	if err != nil {
+		t.Fatalf("h.Entry(%d) err = %v, want nil", i, err)
+	}
+	return e.KeyID()
 }
