@@ -347,12 +347,12 @@ func TestFactoryWithMonitoringPrimitiveWithMultipleKeysLogsComputeVerify(t *test
 	got := client.Events()
 	wantKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: kh.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, kh),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, kh),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 			{
 				KeyID:  keyIDs[2],
@@ -368,7 +368,7 @@ func TestFactoryWithMonitoringPrimitiveWithMultipleKeysLogsComputeVerify(t *test
 	}
 	want := []*fakemonitoring.LogEvent{
 		{
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(data),
 			Context: monitoring.NewContext(
 				"mac",
@@ -377,7 +377,7 @@ func TestFactoryWithMonitoringPrimitiveWithMultipleKeysLogsComputeVerify(t *test
 			),
 		},
 		{
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(data),
 			Context: monitoring.NewContext(
 				"mac",
@@ -449,12 +449,12 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsComputeFailureIsLogged(t *test
 				"compute",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 						},
 					},
 				),
@@ -501,12 +501,12 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsVerifyFailureIsLogged(t *testi
 				"verify",
 				monitoring.NewKeysetInfo(
 					annotations,
-					kh.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, kh),
 					[]*monitoring.Entry{
 						{
-							KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, kh),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 						},
 					},
 				),
@@ -555,38 +555,38 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsMultiplePrimitivesLogOperation
 	got := client.Events()
 	want := []*fakemonitoring.LogEvent{
 		{
-			KeyID:    handles[0].KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, handles[0]),
 			NumBytes: len(templates[0].GetTypeUrl()),
 			Context: monitoring.NewContext(
 				"mac",
 				"compute",
 				monitoring.NewKeysetInfo(
 					annotations,
-					handles[0].KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, handles[0]),
 					[]*monitoring.Entry{
 						{
-							KeyID:  handles[0].KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, handles[0]),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, handles[0], handles[0].KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, handles[0], mustPrimaryKeyID(t, handles[0])),
 						},
 					},
 				),
 			),
 		},
 		{
-			KeyID:    handles[1].KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, handles[1]),
 			NumBytes: len(templates[1].GetTypeUrl()),
 			Context: monitoring.NewContext(
 				"mac",
 				"compute",
 				monitoring.NewKeysetInfo(
 					annotations,
-					handles[1].KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, handles[1]),
 					[]*monitoring.Entry{
 						{
-							KeyID:  handles[1].KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, handles[1]),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, handles[1], handles[1].KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, handles[1], mustPrimaryKeyID(t, handles[1])),
 						},
 					},
 				),
@@ -633,24 +633,24 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsComputeVerifyLogs(t *testing.T
 	got := client.Events()
 	wantKeysetInfo := monitoring.NewKeysetInfo(
 		annotations,
-		kh.KeysetInfo().GetPrimaryKeyId(),
+		mustPrimaryKeyID(t, kh),
 		[]*monitoring.Entry{
 			{
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, kh),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 		},
 	)
 	want := []*fakemonitoring.LogEvent{
 		&fakemonitoring.LogEvent{
 			Context:  monitoring.NewContext("mac", "compute", wantKeysetInfo),
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(data),
 		},
 		&fakemonitoring.LogEvent{
 			Context:  monitoring.NewContext("mac", "verify", wantKeysetInfo),
-			KeyID:    kh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, kh),
 			NumBytes: len(data),
 		},
 	}
@@ -970,4 +970,14 @@ func mustKey(t *testing.T, kh *keyset.Handle, keyID uint32) key.Key {
 	}
 	t.Fatalf("key with ID %d not found in keyset handle", keyID)
 	return nil
+}
+
+// mustPrimaryKeyID returns the ID of the primary key in kh.
+func mustPrimaryKeyID(t *testing.T, kh *keyset.Handle) uint32 {
+	t.Helper()
+	p, err := kh.Primary()
+	if err != nil {
+		t.Fatalf("kh.Primary() err = %v, want nil", err)
+	}
+	return p.KeyID()
 }
