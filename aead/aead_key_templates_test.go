@@ -21,7 +21,6 @@ import (
 
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror/tinkerrortest"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/mac"
 	"github.com/tink-crypto/tink-go/v2/testing/fakekms"
@@ -282,6 +281,16 @@ func TestCreateKMSEnvelopeAEADKeyTemplateCompatibleWithKMSEnevelopeAEADKeyTempla
 	}
 }
 
+func panicToError(fn func()) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+	fn()
+	return
+}
+
 // Testing deprecated function, ignoring GoDeprecated.
 func TestKMSEnvelopeAEADKeyTemplateFails(t *testing.T) {
 	keyURI, err := fakekms.NewKeyURI()
@@ -292,14 +301,12 @@ func TestKMSEnvelopeAEADKeyTemplateFails(t *testing.T) {
 		// String fields cannot contain invalid UTF-8 characters.
 		TypeUrl: "\xff",
 	}
-	var template *tinkpb.KeyTemplate
-	err = tinkerrortest.RecoverFromFail(func() {
-		template = aead.KMSEnvelopeAEADKeyTemplate(keyURI, invalidTemplate)
-	})
-	if err == nil {
+
+	if err := panicToError(func() {
+		_ = aead.KMSEnvelopeAEADKeyTemplate(keyURI, invalidTemplate)
+	}); err == nil {
 		t.Errorf("aead.KMSEnvelopAEADKeyTemplate() err = nil, want non-nil")
 	}
-	t.Logf("template: %+v", template)
 }
 
 func TestCreateKMSEnvelopeAEADKeyTemplateFails(t *testing.T) {
