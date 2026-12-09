@@ -20,6 +20,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/aead"
+	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
+	"github.com/tink-crypto/tink-go/v2/aead/xchacha20poly1305"
+	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyderivation"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/prf"
@@ -27,6 +30,29 @@ import (
 	prfderpb "github.com/tink-crypto/tink-go/v2/proto/prf_based_deriver_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
+
+func mustCreateAESGCMParameters(t *testing.T, keySizeInBytes int, variant aesgcm.Variant) *aesgcm.Parameters {
+	t.Helper()
+	params, err := aesgcm.NewParameters(aesgcm.ParametersOpts{
+		KeySizeInBytes: keySizeInBytes,
+		IVSizeInBytes:  12,
+		TagSizeInBytes: 16,
+		Variant:        variant,
+	})
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters() err = %v, want nil", err)
+	}
+	return params
+}
+
+func mustCreateXChaCha20Poly1305Parameters(t *testing.T, variant xchacha20poly1305.Variant) *xchacha20poly1305.Parameters {
+	t.Helper()
+	params, err := xchacha20poly1305.NewParameters(variant)
+	if err != nil {
+		t.Fatalf("xchacha20poly1305.NewParameters() err = %v, want nil", err)
+	}
+	return params
+}
 
 func TestWrappedKeysetDeriver(t *testing.T) {
 	// Construct deriving keyset handle containing one key.
@@ -125,30 +151,30 @@ func TestWrappedKeysetDeriver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("manager.Handle() err = %v, want nil", err)
 	}
-	if got, want := len(multipleKeysHandle.KeysetInfo().GetKeyInfo()), 4; got != want {
+	if got, want := multipleKeysHandle.Len(), 4; got != want {
 		t.Fatalf("len(multipleKeysHandle) = %d, want %d", got, want)
 	}
 
 	for _, test := range []struct {
-		name         string
-		handle       *keyset.Handle
-		wantTypeURLs []string
+		name           string
+		handle         *keyset.Handle
+		wantParameters []key.Parameters
 	}{
 		{
 			name:   "single key",
 			handle: singleKeyHandle,
-			wantTypeURLs: []string{
-				"type.googleapis.com/google.crypto.tink.AesGcmKey",
+			wantParameters: []key.Parameters{
+				mustCreateAESGCMParameters(t, 16, aesgcm.VariantTink),
 			},
 		},
 		{
 			name:   "multiple keys",
 			handle: multipleKeysHandle,
-			wantTypeURLs: []string{
-				"type.googleapis.com/google.crypto.tink.AesGcmKey",
-				"type.googleapis.com/google.crypto.tink.XChaCha20Poly1305Key",
-				"type.googleapis.com/google.crypto.tink.AesGcmKey",
-				"type.googleapis.com/google.crypto.tink.XChaCha20Poly1305Key",
+			wantParameters: []key.Parameters{
+				mustCreateAESGCMParameters(t, 32, aesgcm.VariantNoPrefix),
+				mustCreateXChaCha20Poly1305Parameters(t, xchacha20poly1305.VariantTink),
+				mustCreateAESGCMParameters(t, 32, aesgcm.VariantTink),
+				mustCreateXChaCha20Poly1305Parameters(t, xchacha20poly1305.VariantCrunchy),
 			},
 		},
 	} {
@@ -164,37 +190,39 @@ func TestWrappedKeysetDeriver(t *testing.T) {
 			}
 
 			// Verify number of derived keys = number of deriving keys.
-			derivedKeyInfo := derivedHandle.KeysetInfo().GetKeyInfo()
-			keyInfo := test.handle.KeysetInfo().GetKeyInfo()
-			if len(derivedKeyInfo) != len(keyInfo) {
-				t.Errorf("number of derived keys = %d, want %d", len(derivedKeyInfo), len(keyInfo))
+			if derivedHandle.Len() != test.handle.Len() {
+				t.Errorf("number of derived keys = %d, want %d", derivedHandle.Len(), test.handle.Len())
 			}
-			if len(derivedKeyInfo) != len(test.wantTypeURLs) {
-				t.Errorf("number of derived keys = %d, want %d", len(derivedKeyInfo), len(keyInfo))
+			if derivedHandle.Len() != len(test.wantParameters) {
+				t.Fatalf("number of derived keys = %d, want %d", derivedHandle.Len(), len(test.wantParameters))
 			}
 
 			// Verify derived keys.
 			hasPrimaryKey := false
-			for i, derivedKey := range derivedKeyInfo {
-				derivingKey := keyInfo[i]
-				if got, want := derivedKey.GetOutputPrefixType(), derivingKey.GetOutputPrefixType(); got != want {
-					t.Errorf("GetOutputPrefixType() = %s, want %s", got, want)
+			for i := 0; i < derivedHandle.Len(); i++ {
+				derivedEntry, err := derivedHandle.Entry(i)
+				if err != nil {
+					t.Fatalf("derivedHandle.Entry(%d) err = %v, want nil", i, err)
 				}
-				if got, want := derivedKey.GetKeyId(), derivingKey.GetKeyId(); got != want {
-					t.Errorf("GetKeyId() = %d, want %d", got, want)
+				derivingEntry, err := test.handle.Entry(i)
+				if err != nil {
+					t.Fatalf("test.handle.Entry(%d) err = %v, want nil", i, err)
 				}
-				if got, want := derivedKey.GetTypeUrl(), test.wantTypeURLs[i]; got != want {
-					t.Errorf("GetTypeUrl() = %q, want %q", got, want)
+				if got, want := derivedEntry.KeyID(), derivingEntry.KeyID(); got != want {
+					t.Errorf("derivedHandle.Entry(%d).KeyID() = %d, want %d", i, got, want)
 				}
-				if got, want := derivedKey.GetStatus(), derivingKey.GetStatus(); got != want {
-					t.Errorf("GetStatus() = %s, want %s", got, want)
+				if got, want := derivedEntry.Key().Parameters(), test.wantParameters[i]; !got.Equal(want) {
+					t.Errorf("derivedHandle.Entry(%d).Key().Parameters() = %v, want %v", i, got, want)
 				}
-				if derivedKey.GetKeyId() == derivedHandle.KeysetInfo().GetPrimaryKeyId() {
+				if got, want := derivedEntry.KeyStatus(), derivingEntry.KeyStatus(); got != want {
+					t.Errorf("derivedHandle.Entry(%d).KeyStatus() = %s, want %s", i, got, want)
+				}
+				if derivedEntry.IsPrimary() {
 					hasPrimaryKey = true
 				}
 			}
 			if !hasPrimaryKey {
-				t.Errorf("derived keyset has no primary key")
+				t.Errorf("kd.DeriveKeyset() did not produce a primary key")
 			}
 
 			// Verify derived keyset handle works for AEAD.

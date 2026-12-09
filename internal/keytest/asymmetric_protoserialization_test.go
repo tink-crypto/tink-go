@@ -630,11 +630,8 @@ func TestPrivateKeyHandleWriteRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("insecurecleartextkeyset.Read(r) err = %v, want nil", err)
 			}
-			if diff := cmp.Diff(handle.KeysetInfo(), parsedHandle.KeysetInfo(), protocmp.Transform()); diff != "" {
-				t.Errorf("parsedHandle.KeysetInfo() returned unexpected diff (-want +got):\n%s", diff)
-			}
-			if got, want := mustGetPrimaryKey(t, parsedHandle), mustGetPrimaryKey(t, handle); !got.Equal(want) {
-				t.Errorf("parsedHandle.Primary().Key() = %v, want %v", got, want)
+			if diff := cmp.Diff(handle, parsedHandle); diff != "" {
+				t.Errorf("insecurecleartextkeyset.Read() returned unexpected diff (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -667,11 +664,8 @@ func TestPublicKeyHandleWriteReadWithNoSecrets(t *testing.T) {
 			if err != nil {
 				t.Fatalf("keyset.ReadWithNoSecrets(r) err = %v, want nil", err)
 			}
-			if diff := cmp.Diff(publicHandle.KeysetInfo(), parsedHandle.KeysetInfo(), protocmp.Transform()); diff != "" {
-				t.Errorf("parsedHandle.KeysetInfo() returned unexpected diff (-want +got):\n%s", diff)
-			}
-			if got, want := mustGetPrimaryKey(t, parsedHandle), mustGetPrimaryKey(t, publicHandle); !got.Equal(want) {
-				t.Errorf("parsedHandle.Primary().Key() = %v, want %v", got, want)
+			if diff := cmp.Diff(publicHandle, parsedHandle); diff != "" {
+				t.Errorf("keyset.ReadWithNoSecrets(r) returned unexpected diff (-want +got):\n%s", diff)
 			}
 		})
 	}

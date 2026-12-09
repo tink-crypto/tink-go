@@ -498,19 +498,8 @@ func TestLegacyKeyHandleWriteRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("insecurecleartextkeyset.Read(r) err = %v, want nil", err)
 			}
-			if diff := cmp.Diff(handle.KeysetInfo(), parsedHandle.KeysetInfo(), protocmp.Transform()); diff != "" {
-				t.Errorf("parsedHandle.KeysetInfo() returned unexpected diff (-want +got):\n%s", diff)
-			}
-			entry, err := handle.Primary()
-			if err != nil {
-				t.Fatalf("handle.Primary() err = %v, want nil", err)
-			}
-			parsedEntry, err := parsedHandle.Primary()
-			if err != nil {
-				t.Fatalf("parsedHandle.Primary() err = %v, want nil", err)
-			}
-			if !parsedEntry.Key().Equal(entry.Key()) {
-				t.Errorf("parsedEntry.Key().Equal(entry.Key()) = false, want true")
+			if diff := cmp.Diff(handle, parsedHandle); diff != "" {
+				t.Errorf("insecurecleartextkeyset.Read(keyset.NewBinaryReader(buf)) returned unexpected diff (-want +got):\n%s", diff)
 			}
 
 			// The parsed handle must decrypt what the original one encrypted.

@@ -20,7 +20,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/factoryutil"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
@@ -137,8 +136,8 @@ func TestLegacyKeysetHandle(t *testing.T) {
 	handle := mustCreateTestKeysetHandle(t)
 	ks := insecurecleartextkeyset.KeysetMaterial(handle)
 	gotHandle1 := insecurecleartextkeyset.KeysetHandle(ks)
-	if !cmp.Equal(gotHandle1.KeysetInfo(), handle.KeysetInfo(), protocmp.Transform()) {
-		t.Errorf("gotHandle1.KeysetInfo() = %v, want %v", gotHandle1.KeysetInfo(), handle.KeysetInfo())
+	if !cmp.Equal(gotHandle1, handle) {
+		t.Errorf("insecurecleartextkeyset.KeysetHandle(ks) = %v, want %v", gotHandle1, handle)
 	}
 	serializedKeyset, err := proto.Marshal(ks)
 	if err != nil {
@@ -148,8 +147,8 @@ func TestLegacyKeysetHandle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("insecurecleartextkeyset.Read() err = %v, want nil", err)
 	}
-	if !cmp.Equal(gotHandle2.KeysetInfo(), handle.KeysetInfo(), protocmp.Transform()) {
-		t.Errorf("gotHandle2.KeysetInfo() = %v, want %v", gotHandle2.KeysetInfo(), handle.KeysetInfo())
+	if !cmp.Equal(gotHandle2, handle) {
+		t.Errorf("insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewBuffer(serializedKeyset))) = %v, want %v", gotHandle2, handle)
 	}
 }
 

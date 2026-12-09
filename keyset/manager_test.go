@@ -168,12 +168,15 @@ func TestKeysetManagerAddSetPrimaryHandle(t *testing.T) {
 	if err != nil {
 		t.Errorf("ksm.Handle() err = %q, want nil", err)
 	}
-	info := h1.KeysetInfo()
-	if len(info.KeyInfo) != 1 {
-		t.Errorf("len(h1.KeysetInfo()) = %d, want 1", len(info.KeyInfo))
+	if h1.Len() != 1 {
+		t.Errorf("h1.Len() = %d, want 1", h1.Len())
 	}
-	if info.KeyInfo[0].GetKeyId() != keyID {
-		t.Errorf("info.KeyInfo[0].GetKeyId() = %d, want %d", info.KeyInfo[0].GetKeyId(), keyID)
+	entry, err := h1.Entry(0)
+	if err != nil {
+		t.Fatalf("h1.Entry(0) err = %v, want nil", err)
+	}
+	if entry.KeyID() != keyID {
+		t.Errorf("entry.KeyID() = %d, want %d", entry.KeyID(), keyID)
 	}
 	ks1 := testkeyset.KeysetMaterial(h1)
 	err = keyset.Validate(ks1)
