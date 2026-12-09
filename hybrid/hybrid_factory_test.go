@@ -264,35 +264,35 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsLogsEncryptAndDecryptWithPrefi
 	got := client.Events()
 	wantEncryptKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  pubHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, pubHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, pubHandle, pubHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, pubHandle, mustPrimaryKeyID(t, pubHandle)),
 			},
 		},
 	}
 	wantDecryptKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, privHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, privHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, privHandle, mustPrimaryKeyID(t, privHandle)),
 			},
 		},
 	}
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("hybrid_encrypt", "encrypt", wantEncryptKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(data),
 		},
 		{
 			Context:  monitoring.NewContext("hybrid_decrypt", "decrypt", wantDecryptKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(ct),
 		},
 	}
@@ -352,35 +352,35 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsLogsEncryptAndDecryptWithoutPr
 	got := client.Events()
 	wantEncryptKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  pubHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, pubHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, pubHandle, pubHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, pubHandle, mustPrimaryKeyID(t, pubHandle)),
 			},
 		},
 	}
 	wantDecryptKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, privHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, privHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, privHandle, mustPrimaryKeyID(t, privHandle)),
 			},
 		},
 	}
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("hybrid_encrypt", "encrypt", wantEncryptKeysetInfo),
-			KeyID:    pubHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, pubHandle),
 			NumBytes: len(data),
 		},
 		{
 			Context:  monitoring.NewContext("hybrid_decrypt", "decrypt", wantDecryptKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(ct),
 		},
 	}
@@ -465,12 +465,12 @@ func TestPrimitiveFactoryWithMonitoringWithMultipleKeysLogsEncryptionDecryption(
 	got := client.Events()
 	wantEncryptKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  pubHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, pubHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, pubHandle, pubHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, pubHandle, mustPrimaryKeyID(t, pubHandle)),
 			},
 			{
 				KeyID:  keyIDs[2],
@@ -486,12 +486,12 @@ func TestPrimitiveFactoryWithMonitoringWithMultipleKeysLogsEncryptionDecryption(
 	}
 	wantDecryptKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, privHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, privHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, privHandle, mustPrimaryKeyID(t, privHandle)),
 			},
 			{
 				KeyID:  keyIDs[2],
@@ -508,12 +508,12 @@ func TestPrimitiveFactoryWithMonitoringWithMultipleKeysLogsEncryptionDecryption(
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("hybrid_encrypt", "encrypt", wantEncryptKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(data),
 		},
 		{
 			Context:  monitoring.NewContext("hybrid_decrypt", "decrypt", wantDecryptKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: len(ct),
 		},
 	}
@@ -578,7 +578,7 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsEncryptFailureIsLogged(t *test
 	}
 
 	got := client.Failures()
-	primaryKeyID := privHandle.KeysetInfo().GetPrimaryKeyId()
+	primaryKeyID := mustPrimaryKeyID(t, privHandle)
 	want := []*fakemonitoring.LogFailure{
 		{
 			Context: monitoring.NewContext(
@@ -637,12 +637,12 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsDecryptFailureIsLogged(t *test
 				"decrypt",
 				monitoring.NewKeysetInfo(
 					annotations,
-					privHandle.KeysetInfo().GetPrimaryKeyId(),
+					mustPrimaryKeyID(t, privHandle),
 					[]*monitoring.Entry{
 						{
-							KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+							KeyID:  mustPrimaryKeyID(t, privHandle),
 							Status: monitoring.Enabled,
-							Key:    mustKey(t, privHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+							Key:    mustKey(t, privHandle, mustPrimaryKeyID(t, privHandle)),
 						},
 					},
 				),
@@ -1204,4 +1204,14 @@ func mustKey(t *testing.T, kh *keyset.Handle, keyID uint32) key.Key {
 	}
 	t.Fatalf("key with ID %d not found in keyset handle", keyID)
 	return nil
+}
+
+// mustPrimaryKeyID returns the ID of the primary key in h.
+func mustPrimaryKeyID(t *testing.T, h *keyset.Handle) uint32 {
+	t.Helper()
+	p, err := h.Primary()
+	if err != nil {
+		t.Fatalf("h.Primary() err = %v, want nil", err)
+	}
+	return p.KeyID()
 }
