@@ -511,23 +511,23 @@ func TestComputeAndVerifyWithAnnotationsEmitsMonitoring(t *testing.T) {
 	got := client.Events()
 	wantKeysetInfo := monitoring.NewKeysetInfo(
 		annotations,
-		kh.KeysetInfo().GetPrimaryKeyId(),
+		mustPrimaryKeyID(t, kh),
 		[]*monitoring.Entry{
 			{
-				KeyID:  kh.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, kh),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, kh, kh.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, kh, mustPrimaryKeyID(t, kh)),
 			},
 		},
 	)
 	want := []*fakemonitoring.LogEvent{
 		{
-			KeyID:    mh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, mh),
 			NumBytes: 1,
 			Context:  monitoring.NewContext("jwtmac", "compute", wantKeysetInfo),
 		},
 		{
-			KeyID:    mh.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, mh),
 			NumBytes: 1,
 			Context:  monitoring.NewContext("jwtmac", "verify", wantKeysetInfo),
 		},
@@ -782,4 +782,14 @@ func mustKey(t *testing.T, kh *keyset.Handle, keyID uint32) key.Key {
 	}
 	t.Fatalf("key with ID %d not found in keyset handle", keyID)
 	return nil
+}
+
+// mustPrimaryKeyID returns the ID of the primary key in kh.
+func mustPrimaryKeyID(t *testing.T, kh *keyset.Handle) uint32 {
+	t.Helper()
+	primary, err := kh.Primary()
+	if err != nil {
+		t.Fatalf("kh.Primary() err = %v, want nil", err)
+	}
+	return primary.KeyID()
 }

@@ -484,19 +484,19 @@ func TestFactorySignWithAnnotationsEmitsMonitoringSuccess(t *testing.T) {
 	got := client.Events()
 	wantSignKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, privHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, privHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, privHandle, mustPrimaryKeyID(t, privHandle)),
 			},
 		},
 	}
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("jwtsign", "sign", wantSignKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: 1,
 		},
 	}
@@ -561,19 +561,19 @@ func TestFactoryVerifyWithAnnotationsEmitsMonitoringSuccess(t *testing.T) {
 	got := client.Events()
 	wantSignKeysetInfo := &monitoring.KeysetInfo{
 		Annotations:  annotations,
-		PrimaryKeyID: privHandle.KeysetInfo().GetPrimaryKeyId(),
+		PrimaryKeyID: mustPrimaryKeyID(t, privHandle),
 		Entries: []*monitoring.Entry{
 			{
-				KeyID:  privHandle.KeysetInfo().GetPrimaryKeyId(),
+				KeyID:  mustPrimaryKeyID(t, privHandle),
 				Status: monitoring.Enabled,
-				Key:    mustKey(t, pubHandle, privHandle.KeysetInfo().GetPrimaryKeyId()),
+				Key:    mustKey(t, pubHandle, mustPrimaryKeyID(t, privHandle)),
 			},
 		},
 	}
 	want := []*fakemonitoring.LogEvent{
 		{
 			Context:  monitoring.NewContext("jwtverify", "verify", wantSignKeysetInfo),
-			KeyID:    privHandle.KeysetInfo().GetPrimaryKeyId(),
+			KeyID:    mustPrimaryKeyID(t, privHandle),
 			NumBytes: 1,
 		},
 	}
