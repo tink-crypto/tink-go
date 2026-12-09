@@ -20,7 +20,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	testonlypb "github.com/tink-crypto/tink-go/v2/proto/test_only_key_go_proto"
@@ -111,7 +110,7 @@ func (km *legacyKeyManager) TypeURL() string { return LegacyKeyTypeURL }
 func LegacyKeyTemplate(outputPrefixType tinkpb.OutputPrefixType) *tinkpb.KeyTemplate {
 	serializedFormat, err := proto.Marshal(&testonlypb.TestOnlyKeyFormat{KeySize: keySizeInBytes})
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          LegacyKeyTypeURL,

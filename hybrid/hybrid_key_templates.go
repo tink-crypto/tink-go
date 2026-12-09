@@ -19,7 +19,6 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/aead"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
 	eciespb "github.com/tink-crypto/tink-go/v2/proto/ecies_aead_hkdf_go_proto"
 	hpkepb "github.com/tink-crypto/tink-go/v2/proto/hpke_go_proto"
@@ -201,7 +200,7 @@ func createHPKEKeyTemplate(kem hpkepb.HpkeKem, kdf hpkepb.HpkeKdf, aead hpkepb.H
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.HpkePrivateKey",
@@ -253,7 +252,7 @@ func createECIESAEADHKDFKeyTemplate(c commonpb.EllipticCurveType, ht commonpb.Ha
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.EciesAeadHkdfPrivateKey",

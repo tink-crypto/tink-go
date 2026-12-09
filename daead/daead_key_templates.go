@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	aspb "github.com/tink-crypto/tink-go/v2/proto/aes_siv_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -30,7 +29,7 @@ func AESSIVKeyTemplate() *tinkpb.KeyTemplate {
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.AesSivKey",

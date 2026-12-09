@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	jepb "github.com/tink-crypto/tink-go/v2/proto/jwt_ecdsa_go_proto"
 	jwtmacpb "github.com/tink-crypto/tink-go/v2/proto/jwt_hmac_go_proto"
 	jrsppb "github.com/tink-crypto/tink-go/v2/proto/jwt_rsa_ssa_pkcs1_go_proto"
@@ -34,7 +33,7 @@ func createJWTHMACKeyTemplate(keySize uint32, algorithm jwtmacpb.JwtHmacAlgorith
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          jwtHMACTypeURL,
@@ -50,7 +49,7 @@ func createJWTECDSAKeyTemplate(algorithm jepb.JwtEcdsaAlgorithm, outputPrefixTyp
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          jwtECDSASignerTypeURL,
@@ -68,7 +67,7 @@ func createJWTRSKeyTemplate(algorithm jrsppb.JwtRsaSsaPkcs1Algorithm, modulusSiz
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          jwtJWTRSASSAPKCS1SignerTypeURL,
@@ -86,7 +85,7 @@ func createJWTPSKeyTemplate(algorithm jrpsspb.JwtRsaSsaPssAlgorithm, modulusSize
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          jwtJWTRSASSAPSSSignerTypeURL,

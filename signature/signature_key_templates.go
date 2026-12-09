@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
 	ecdsapb "github.com/tink-crypto/tink-go/v2/proto/ecdsa_go_proto"
 	rsppb "github.com/tink-crypto/tink-go/v2/proto/rsa_ssa_pkcs1_go_proto"
@@ -161,7 +160,7 @@ func createECDSAKeyTemplate(hashType commonpb.HashType, curve commonpb.EllipticC
 	format := &ecdsapb.EcdsaKeyFormat{Params: params}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          ecdsaSignerTypeURL,
@@ -196,7 +195,7 @@ func create_RSA_SSA_PKCS1_Template(prefixType tinkpb.OutputPrefixType, hashType 
 	}
 	serializedFormat, err := proto.Marshal(keyFormat)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          rsaSSAPKCS1SignerTypeURL,
@@ -217,7 +216,7 @@ func create_RSA_SSA_PSS_Template(prefixType tinkpb.OutputPrefixType, hashType co
 	}
 	serializedFormat, err := proto.Marshal(keyFormat)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          rsaSSAPSSSignerTypeURL,

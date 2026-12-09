@@ -23,7 +23,6 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/daead"
 	"github.com/tink-crypto/tink-go/v2/hybrid"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
@@ -31,7 +30,7 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
-func createECIESKeyTemplate(curveType commonpb.EllipticCurveType, hashType commonpb.HashType, dekTemplate *tinkpb.KeyTemplate) *tinkpb.KeyTemplate {
+func mustCreateECIESKeyTemplate(curveType commonpb.EllipticCurveType, hashType commonpb.HashType, dekTemplate *tinkpb.KeyTemplate) *tinkpb.KeyTemplate {
 	format := &eciespb.EciesAeadHkdfKeyFormat{
 		Params: &eciespb.EciesAeadHkdfParams{
 			KemParams: &eciespb.EciesHkdfKemParams{
@@ -47,7 +46,7 @@ func createECIESKeyTemplate(curveType commonpb.EllipticCurveType, hashType commo
 	}
 	serializedFormat, err := proto.Marshal(format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %v", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          testutil.EciesAeadHkdfPrivateKeyTypeURL,
@@ -57,19 +56,19 @@ func createECIESKeyTemplate(curveType commonpb.EllipticCurveType, hashType commo
 }
 
 func eciesP384AES256GCMKeyTemplate() *tinkpb.KeyTemplate {
-	return createECIESKeyTemplate(commonpb.EllipticCurveType_NIST_P384, commonpb.HashType_SHA384, aead.AES256GCMKeyTemplate())
+	return mustCreateECIESKeyTemplate(commonpb.EllipticCurveType_NIST_P384, commonpb.HashType_SHA384, aead.AES256GCMKeyTemplate())
 }
 
 func eciesP521AES256GCMKeyTemplate() *tinkpb.KeyTemplate {
-	return createECIESKeyTemplate(commonpb.EllipticCurveType_NIST_P521, commonpb.HashType_SHA512, aead.AES256GCMKeyTemplate())
+	return mustCreateECIESKeyTemplate(commonpb.EllipticCurveType_NIST_P521, commonpb.HashType_SHA512, aead.AES256GCMKeyTemplate())
 }
 
 func eciesP256AESSIVKeyTemplate() *tinkpb.KeyTemplate {
-	return createECIESKeyTemplate(commonpb.EllipticCurveType_NIST_P256, commonpb.HashType_SHA256, daead.AESSIVKeyTemplate())
+	return mustCreateECIESKeyTemplate(commonpb.EllipticCurveType_NIST_P256, commonpb.HashType_SHA256, daead.AESSIVKeyTemplate())
 }
 
 func TestKeyTemplates(t *testing.T) {
-	var testCases = []struct {
+	testCases := []struct {
 		name     string
 		template *tinkpb.KeyTemplate
 	}{
@@ -152,7 +151,7 @@ func TestKeyTemplates(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewHybridDecrypt(privateHandle) err = %v, want nil", err)
 			}
-			var testInputs = []struct {
+			testInputs := []struct {
 				plaintext []byte
 				context1  []byte
 				context2  []byte

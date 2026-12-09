@@ -16,8 +16,7 @@ package tinkerrortest
 
 import "fmt"
 
-// RecoverFromFail facilitates testing a function f in which [tinkerror.Fail]
-// is called.
+// RecoverFromFail facilitates testing a function f in which panic is called.
 func RecoverFromFail(f func()) (err error) {
 	defer func() {
 		if r := recover(); r != nil {

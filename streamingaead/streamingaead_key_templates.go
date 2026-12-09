@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	ctrhmacpb "github.com/tink-crypto/tink-go/v2/proto/aes_ctr_hmac_streaming_go_proto"
 	gcmhkdfpb "github.com/tink-crypto/tink-go/v2/proto/aes_gcm_hkdf_streaming_go_proto"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
@@ -125,7 +124,7 @@ func newAESGCMHKDFKeyTemplate(mainKeySize uint32, hkdfHashType commonpb.HashType
 		},
 	})
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key: %s", err))
+		panic(fmt.Sprintf("failed to marshal key: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.AesGcmHkdfStreamingKey",
@@ -150,7 +149,7 @@ func newAESCTRHMACKeyTemplate(mainKeySize uint32, hkdfHashType commonpb.HashType
 		},
 	})
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key: %s", err))
+		panic(fmt.Sprintf("failed to marshal key: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.AesCtrHmacStreamingKey",

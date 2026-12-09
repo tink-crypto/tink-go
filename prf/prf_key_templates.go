@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/internal/tinkerror"
 	cmacpb "github.com/tink-crypto/tink-go/v2/proto/aes_cmac_prf_go_proto"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
 	hkdfpb "github.com/tink-crypto/tink-go/v2/proto/hkdf_prf_go_proto"
@@ -67,7 +66,7 @@ func createHMACPRFKeyTemplate(keySize uint32, hashType commonpb.HashType) *tinkp
 	}
 	serializedFormat, err := proto.Marshal(&format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.HmacPrfKey",
@@ -88,7 +87,7 @@ func createHKDFPRFKeyTemplate(keySize uint32, hashType commonpb.HashType, salt [
 	}
 	serializedFormat, err := proto.Marshal(&format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.HkdfPrfKey",
@@ -104,7 +103,7 @@ func createAESCMACPRFKeyTemplate(keySize uint32) *tinkpb.KeyTemplate {
 	}
 	serializedFormat, err := proto.Marshal(&format)
 	if err != nil {
-		tinkerror.Fail(fmt.Sprintf("failed to marshal key format: %s", err))
+		panic(fmt.Sprintf("failed to marshal key format: %s", err))
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          "type.googleapis.com/google.crypto.tink.AesCmacPrfKey",
