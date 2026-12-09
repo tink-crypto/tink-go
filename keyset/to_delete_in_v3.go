@@ -19,7 +19,7 @@ import tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 // MemReaderWriter implements keyset.Reader and keyset.Writer for *tinkpb.Keyset and *tinkpb.EncryptedKeyset.
 //
 // Deprecated: Use [keyset.NewBinaryReader] or [keyset.NewBinaryWriter] instead. See tests in
-// mem_io_test.go for examples on how to use them instead.
+// to_delete_in_v3_test.go for examples on how to use them instead.
 type MemReaderWriter struct {
 	Keyset          *tinkpb.Keyset
 	EncryptedKeyset *tinkpb.EncryptedKeyset
