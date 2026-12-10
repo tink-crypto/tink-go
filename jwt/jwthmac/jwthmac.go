@@ -16,6 +16,8 @@ package jwthmac
 import (
 	"fmt"
 
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 )
@@ -23,6 +25,31 @@ import (
 const (
 	keyTypeURL = "type.googleapis.com/google.crypto.tink.JwtHmacKey"
 )
+
+// RegisterKeyCreator registers the JWT HMAC key creator to the provided config
+// builder.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createKey, t)
+}
+
+// RegisterProtoSerialization registers the JWT HMAC key and parameters
+// serializers and parsers to the provided config builder.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersParser(b, keyTypeURL, &parametersParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*Key](b, &keySerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddKeyParser(b, keyTypeURL, &keyParser{}, t)
+}
 
 func init() {
 	if err := protoserialization.RegisterParametersSerializer[*Parameters](new(parametersSerializer)); err != nil {
