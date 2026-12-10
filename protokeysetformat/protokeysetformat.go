@@ -33,12 +33,17 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
-// ProtoSerializationConfig converts keys to and from Tink's proto format.
+// ProtoSerializationConfig converts keys and parameters to and from Tink's
+// proto format.
 type ProtoSerializationConfig interface {
 	// SerializeKey returns the proto serialization of k.
 	SerializeKey(k key.Key, _ internalapi.Token) (*protoserialization.KeySerialization, error)
 	// ParseKey parses a key from its proto serialization.
 	ParseKey(s *protoserialization.KeySerialization, _ internalapi.Token) (key.Key, error)
+	// SerializeParameters returns the proto serialization of p.
+	SerializeParameters(p key.Parameters, _ internalapi.Token) (*protoserialization.ParametersSerialization, error)
+	// ParseParameters parses parameters from their proto serialization.
+	ParseParameters(s *protoserialization.ParametersSerialization, _ internalapi.Token) (key.Parameters, error)
 }
 
 // Parse parses a binary-serialized proto keyset that may contain secret key

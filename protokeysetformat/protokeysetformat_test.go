@@ -33,6 +33,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
+	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/monitoring"
@@ -76,13 +77,25 @@ type stubProtoSerializationConfig struct {
 	serializeKey func(k key.Key) (*protoserialization.KeySerialization, error)
 }
 
-var _ protokeysetformat.ProtoSerializationConfig = (*stubProtoSerializationConfig)(nil)
+var (
+	_ protokeysetformat.ProtoSerializationConfig = (*stubProtoSerializationConfig)(nil)
+	_ protokeysetformat.ProtoSerializationConfig = (*config.Config)(nil)
+	_ protokeysetformat.ProtoSerializationConfig = (*registryconfig.RegistryConfig)(nil)
+)
 
 func (c *stubProtoSerializationConfig) SerializeKey(k key.Key, _ internalapi.Token) (*protoserialization.KeySerialization, error) {
 	return c.serializeKey(k)
 }
 
 func (c *stubProtoSerializationConfig) ParseKey(_ *protoserialization.KeySerialization, _ internalapi.Token) (key.Key, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+
+func (c *stubProtoSerializationConfig) SerializeParameters(_ key.Parameters, _ internalapi.Token) (*protoserialization.ParametersSerialization, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+
+func (c *stubProtoSerializationConfig) ParseParameters(_ *protoserialization.ParametersSerialization, _ internalapi.Token) (key.Parameters, error) {
 	return nil, fmt.Errorf("not implemented")
 }
 
