@@ -19,7 +19,7 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	kmsepb "github.com/tink-crypto/tink-go/v2/proto/kms_envelope_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -47,7 +47,7 @@ func (km *kmsEnvelopeAEADKeyManager) Primitive(serializedKey []byte) (any, error
 		return nil, fmt.Errorf("kms_envelope_aead_key_manager: %v", err)
 	}
 	uri := key.GetParams().GetKekUri()
-	kmsClient, err := registry.GetKMSClient(uri)
+	kmsClient, err := kmsregistry.Lookup(uri)
 	if err != nil {
 		return nil, err
 	}

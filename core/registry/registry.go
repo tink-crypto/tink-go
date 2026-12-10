@@ -30,17 +30,15 @@ package registry
 
 import (
 	"fmt"
-	"sync"
 
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/syncmap"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
 var (
-	keyManagers  = syncmap.New[string, KeyManager]() // typeURL -> KeyManager
-	kmsClientsMu sync.RWMutex
-	kmsClients   = []KMSClient{}
+	keyManagers = syncmap.New[string, KeyManager]() // typeURL -> KeyManager
 )
 
 // RegisterKeyManager registers the given key manager.
@@ -109,30 +107,19 @@ func Primitive(typeURL string, serializedKey []byte) (any, error) {
 // a keyset with keyset.Write, or to create an envelope AEAD using
 // aead.NewKMSEnvelopeAEAD2.
 func RegisterKMSClient(kmsClient KMSClient) {
-	kmsClientsMu.Lock()
-	defer kmsClientsMu.Unlock()
-	kmsClients = append(kmsClients, kmsClient)
+	kmsregistry.Register(kmsClient)
 }
 
 // GetKMSClient fetches a KMSClient by a given URI.
 func GetKMSClient(keyURI string) (KMSClient, error) {
-	kmsClientsMu.RLock()
-	defer kmsClientsMu.RUnlock()
-	for _, kmsClient := range kmsClients {
-		if kmsClient.Supported(keyURI) {
-			return kmsClient, nil
-		}
-	}
-	return nil, fmt.Errorf("KMS client supporting %s not found", keyURI)
+	return kmsregistry.Lookup(keyURI)
 }
 
 // ClearKMSClients removes all registered KMS clients.
 //
 // Should only be used in tests.
 func ClearKMSClients() {
-	kmsClientsMu.Lock()
-	defer kmsClientsMu.Unlock()
-	kmsClients = []KMSClient{}
+	kmsregistry.Clear()
 }
 
 // UnregisterKeyManager unregisters the key manager for the given typeURL.
