@@ -93,6 +93,36 @@ func (c *RegistryConfig) ParseKey(s *protoserialization.KeySerialization, _ inte
 	return protoserialization.ParseKey(s)
 }
 
+// SerializeParameters serializes p into a
+// [protoserialization.ParametersSerialization] using the global serialization
+// registry.
+func (c *RegistryConfig) SerializeParameters(p key.Parameters, _ internalapi.Token) (*protoserialization.ParametersSerialization, error) {
+	if p == nil {
+		return nil, fmt.Errorf("parameters is nil")
+	}
+	kt, err := protoserialization.SerializeParameters(p)
+	if err != nil {
+		return nil, err
+	}
+	return protoserialization.NewParametersSerialization(kt)
+}
+
+// ParseParameters parses s into a [key.Parameters] using the global
+// serialization registry.
+//
+// If no parser is registered for the type URL of s, ParseParameters returns an
+// error.
+func (c *RegistryConfig) ParseParameters(s *protoserialization.ParametersSerialization, _ internalapi.Token) (key.Parameters, error) {
+	if s == nil {
+		return nil, fmt.Errorf("parameters serialization is nil")
+	}
+	kt := s.KeyTemplate()
+	if kt == nil {
+		return nil, fmt.Errorf("parameters serialization key template is nil")
+	}
+	return protoserialization.ParseParameters(kt)
+}
+
 func rawLegacyKeyManagerPrimitive(k key.Key) (any, error) {
 	ps, err := protoserialization.SerializeKey(k)
 	if err != nil {

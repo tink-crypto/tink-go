@@ -528,3 +528,124 @@ func TestParseKeyErrors(t *testing.T) {
 		})
 	}
 }
+
+func mustCreateParametersSerialization(t *testing.T, keyTemplate *tinkpb.KeyTemplate) *protoserialization.ParametersSerialization {
+	t.Helper()
+	ps, err := protoserialization.NewParametersSerialization(keyTemplate)
+	if err != nil {
+		t.Fatalf("protoserialization.NewParametersSerialization(%v) err = %v, want nil", keyTemplate, err)
+	}
+	return ps
+}
+
+func TestSerializeAndParseParameters(t *testing.T) {
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name                 string
+		variant              aesgcm.Variant
+		wantOutputPrefixType tinkpb.OutputPrefixType
+	}{
+		{
+			name:                 "tink_variant",
+			variant:              aesgcm.VariantTink,
+			wantOutputPrefixType: tinkpb.OutputPrefixType_TINK,
+		},
+		{
+			name:                 "no_prefix_variant",
+			variant:              aesgcm.VariantNoPrefix,
+			wantOutputPrefixType: tinkpb.OutputPrefixType_RAW,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := aesgcm.ParametersOpts{
+				KeySizeInBytes: 32,
+				IVSizeInBytes:  12,
+				TagSizeInBytes: 16,
+				Variant:        tc.variant,
+			}
+			wantParams, err := aesgcm.NewParameters(opts)
+			if err != nil {
+				t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", opts, err)
+			}
+
+			serialized, err := registryConfig.SerializeParameters(wantParams, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.SerializeParameters(%v) err = %v, want nil", wantParams, err)
+			}
+			keyTemplate := serialized.KeyTemplate()
+			const wantTypeURL = "type.googleapis.com/google.crypto.tink.AesGcmKey"
+			if keyTemplate.GetTypeUrl() != wantTypeURL || keyTemplate.GetOutputPrefixType() != tc.wantOutputPrefixType {
+				t.Errorf("registryConfig.SerializeParameters(%v).KeyTemplate() = (type URL %q, output prefix type %v), want (%q, %v)", wantParams, keyTemplate.GetTypeUrl(), keyTemplate.GetOutputPrefixType(), wantTypeURL, tc.wantOutputPrefixType)
+			}
+			gotParams, err := registryConfig.ParseParameters(serialized, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("registryConfig.ParseParameters(%v) err = %v, want nil", serialized, err)
+			}
+			if !gotParams.Equal(wantParams) {
+				t.Errorf("registryConfig.ParseParameters(%v) = %v, want %v", serialized, gotParams, wantParams)
+			}
+		})
+	}
+}
+
+func TestSerializeParametersErrors(t *testing.T) {
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name   string
+		params key.Parameters
+	}{
+		{
+			name:   "unregistered_parameters_type",
+			params: &stubParameters{},
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := registryConfig.SerializeParameters(tc.params, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.SerializeParameters(%v) = %v, nil; want error", tc.params, got)
+			}
+		})
+	}
+}
+
+func TestParseParametersErrors(t *testing.T) {
+	registryConfig := &registryconfig.RegistryConfig{}
+	for _, tc := range []struct {
+		name          string
+		serialization *protoserialization.ParametersSerialization
+	}{
+		{
+			name:          "nil_parameters_serialization",
+			serialization: nil,
+		},
+		{
+			name:          "zero_parameters_serialization",
+			serialization: &protoserialization.ParametersSerialization{},
+		},
+		{
+			name: "unregistered_type_url",
+			serialization: mustCreateParametersSerialization(t, &tinkpb.KeyTemplate{
+				TypeUrl:          "type.googleapis.com/google.crypto.tink.UnregisteredKey",
+				Value:            []byte("unregistered_key_format_bytes"),
+				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+			}),
+		},
+		{
+			name: "invalid_bytes_for_registered_type_url",
+			serialization: mustCreateParametersSerialization(t, &tinkpb.KeyTemplate{
+				TypeUrl:          "type.googleapis.com/google.crypto.tink.AesGcmKey",
+				Value:            []byte("invalid_serialized_aes_gcm_key_format"),
+				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+			}),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got, err := registryConfig.ParseParameters(tc.serialization, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.ParseParameters(%v) = %v, nil; want error", tc.serialization, got)
+			}
+		})
+	}
+}
