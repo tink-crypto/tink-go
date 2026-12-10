@@ -17,6 +17,22 @@
 //
 // To sign data using Tink you can use ECDSA, ED25519 or RSA-SSA-PSS or
 // RSA-SSA-PKCS1 key templates.
+//
+// # Predefined parameters
+//
+// The signature key type packages provide functions that return commonly used
+// parameters, which can be passed to keyset.NewHandleFromParameters:
+//
+//   - ecdsa: P256SHA256DERParams, P256SHA256DERNoPrefixParams,
+//     P256SHA256IEEEP1363NoPrefixParams, P384SHA384DERParams,
+//     P384SHA384DERNoPrefixParams, P384SHA512DERParams,
+//     P384SHA512DERNoPrefixParams, P521SHA512DERParams and
+//     P521SHA512DERNoPrefixParams.
+//   - ed25519: TinkParams and NoPrefixParams.
+//   - rsassapkcs1: Mod3072SHA256Params, Mod3072SHA256NoPrefixParams,
+//     Mod4096SHA512Params and Mod4096SHA512NoPrefixParams.
+//   - rsassapss: Mod3072SHA256Params, Mod3072SHA256NoPrefixParams,
+//     Mod4096SHA512Params and Mod4096SHA512NoPrefixParams.
 package signature
 
 import (
