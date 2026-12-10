@@ -27,8 +27,11 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
+	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/jwt"
+	"github.com/tink-crypto/tink-go/v2/jwt/jwtmldsa"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/testkeyset"
 	epb "github.com/tink-crypto/tink-go/v2/proto/ecdsa_go_proto"
 	jepb "github.com/tink-crypto/tink-go/v2/proto/jwt_ecdsa_go_proto"
@@ -420,6 +423,61 @@ var jwkSetTestCases = []jwkSetTestCase{
 				}
 			]
 		}`,
+	},
+	{
+		tag: "ML-DSA-44",
+		jwkSet: fmt.Sprintf(`{
+			"keys":[{
+				"kty":"AKP",
+				"pub":%q,
+				"use":"sig",
+				"alg":"ML-DSA-44",
+				"key_ops":["verify"],
+				"kid":%q
+			}]
+		}`, mlDSA44PublicKeyB64, mlDSA44KID),
+		privateKeyset: mustMLDSAPrivateKeysetJSON(jwtmldsa.MLDSA44, mlDSA44PublicKeyB64, mlDSAPrivB64, mlDSA44KID),
+	},
+	{
+		tag: "ML-DSA-65",
+		jwkSet: fmt.Sprintf(`{
+			"keys":[{
+				"kty":"AKP",
+				"pub":%q,
+				"use":"sig",
+				"alg":"ML-DSA-65",
+				"key_ops":["verify"],
+				"kid":%q
+			}]
+		}`, mlDSA65PublicKeyB64, mlDSA65KID),
+		privateKeyset: mustMLDSAPrivateKeysetJSON(jwtmldsa.MLDSA65, mlDSA65PublicKeyB64, mlDSAPrivB64, mlDSA65KID),
+	},
+	{
+		tag: "ML-DSA-87",
+		jwkSet: fmt.Sprintf(`{
+			"keys":[{
+				"kty":"AKP",
+				"pub":%q,
+				"use":"sig",
+				"alg":"ML-DSA-87",
+				"key_ops":["verify"],
+				"kid":%q
+			}]
+		}`, mlDSA87PublicKeyB64, mlDSA87KID),
+		privateKeyset: mustMLDSAPrivateKeysetJSON(jwtmldsa.MLDSA87, mlDSA87PublicKeyB64, mlDSAPrivB64, mlDSA87KID),
+	},
+	{
+		tag: "ML-DSA-44_NO_KID",
+		jwkSet: fmt.Sprintf(`{
+			"keys":[{
+				"kty":"AKP",
+				"pub":%q,
+				"use":"sig",
+				"alg":"ML-DSA-44",
+				"key_ops":["verify"]
+			}]
+		}`, mlDSA44PublicKeyB64),
+		privateKeyset: mustMLDSAPrivateKeysetJSON(jwtmldsa.MLDSA44, mlDSA44PublicKeyB64, mlDSAPrivB64, ""),
 	},
 }
 
@@ -1363,6 +1421,48 @@ func TestJWKSetFromPublicKeysetHandleTinkOutputPrefixHasKID(t *testing.T) {
 				}]
 			}`,
 		},
+		{
+			tag: "JwtMlDsaPublicKey_ML_DSA_44",
+			publicKeyset: mustMLDSAPublicKeysetJSON(t, jwtmldsa.MLDSA44, mlDSA44PublicKeyB64, 0x01020304),
+			jwkSet: fmt.Sprintf(`{
+				"keys":[{
+					"kty":"AKP",
+					"pub":%q,
+					"use":"sig",
+					"alg":"ML-DSA-44",
+					"key_ops":["verify"],
+					"kid":"AQIDBA"
+				}]
+			}`, mlDSA44PublicKeyB64),
+		},
+		{
+			tag: "JwtMlDsaPublicKey_ML_DSA_65",
+			publicKeyset: mustMLDSAPublicKeysetJSON(t, jwtmldsa.MLDSA65, mlDSA65PublicKeyB64, 0x01020304),
+			jwkSet: fmt.Sprintf(`{
+				"keys":[{
+					"kty":"AKP",
+					"pub":%q,
+					"use":"sig",
+					"alg":"ML-DSA-65",
+					"key_ops":["verify"],
+					"kid":"AQIDBA"
+				}]
+			}`, mlDSA65PublicKeyB64),
+		},
+		{
+			tag: "JwtMlDsaPublicKey_ML_DSA_87",
+			publicKeyset: mustMLDSAPublicKeysetJSON(t, jwtmldsa.MLDSA87, mlDSA87PublicKeyB64, 0x01020304),
+			jwkSet: fmt.Sprintf(`{
+				"keys":[{
+					"kty":"AKP",
+					"pub":%q,
+					"use":"sig",
+					"alg":"ML-DSA-87",
+					"key_ops":["verify"],
+					"kid":"AQIDBA"
+				}]
+			}`, mlDSA87PublicKeyB64),
+		},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
 			handle, err := createKeysetHandle(tc.publicKeyset)
@@ -1602,5 +1702,311 @@ func TestJWKSizedSizedECCEncoding(t *testing.T) {
 		if len(y) != tc.elementSizeInBytes {
 			t.Errorf("len(x) = %d, want %d", len(y), tc.elementSizeInBytes)
 		}
+	}
+}
+
+// ML-DSA JWK test vectors from RFC 9964.
+const (
+	mlDSAPrivB64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+	mlDSA44KID          = "T4xl70S7MT6Zeq6r9V9fPJGVn76wfnXJ21-gyo0Gu6o"
+	mlDSA44PublicKeyB64 = "unH59k4RuutY-pxvu24U5h8YZD2rSVtHU5qRZsoBmBMcRPgmu9VuNOVdteXi" +
+		"1zNIXjnqJg_GAAxepLqA00Vc3lO0bzRIKu39VFD8Lhuk8l0V-cFEJC-zm7UihxiQMMUEmOFx" +
+		"e3x1ixkKZ0jqmqP3rKryx8tSbtcXyfea64QhT6XNje2SoMP6FViBDxLHBQo2dwjRls0k5a-X" +
+		"SQSu2OTOiHLoaWsLe8pQ5FLNfTDqmkrawDEdZyxr3oSWJAsHQxRjcIiVzZuvwxYy1zl2STiP" +
+		"2vy_fTBaPemkleynQzqPg7oPCyXEE8bjnJbrfWkbNNN8438e6tHPIX4l7zTuzz98YPhLjt_d" +
+		"6EBdT4MldsYe-Y4KLyjaGHcAlTkk9oa5RhRwW89T0z_t1DSO3dvfKLUGXh8gd1BD6Fz5Mfgp" +
+		"F5NjoafnQEqDjsAAhrCXY4b-Y3yYJEdX4_dp3dRGdHG_rWcPmgX4JG7lCnser4f8QGnDriqi" +
+		"AzJYEXeS8LzUngg_0bx0lqv_KcyU5IaLISFO0xZSU5mmEPvdSoDnyAcV8pV44qhLtAvd29n0" +
+		"ehG259oRihtljTWeiu9V60a1N2tbZVl5mEqSK-6_xZvNYA1TCdzNctvweH24unV7U3wer9XA" +
+		"9Q6kvJWDVJ4oKaQsKMrCSMlteBJMRxWbGK7ddUq6F7GdQw-3j2M-qdJvVKm9UPjY9rc1lPgo" +
+		"l25-oJxTu7nxGlbJUH-4m5pevAN6NyZ6lfhbjWTKlxkrEKZvQXs_Yf6cpXEwpI_ZJeriq1UC" +
+		"1XHIpRkDwdOY9MH3an4RdDl2r9vGl_IwlKPNdh_5aF3jLgn7PCit1FNJAwC8fIncAXgAlgcX" +
+		"IpRXdfJk4bBiO89GGccSyDh2EgXYdpG3XvNgGWy7npuSoNTE7WIyblAk13UQuO4sdCbMIuri" +
+		"CdyfE73mvwj15xgb07RZRQtFGlFTmnFcIdZ90zDrWXDbANntv7KCKwNvoTuv64bY3HiGbj-N" +
+		"Q-U9eMylWVpvr4hrXcES8c9K3PqHWADZC0iIOvlzFv4VBoc_wVflcOrL_SIoaNFCNBAZZq-2" +
+		"v5lAgpJTqVOtqJ_HVraoSfcKy5g45p-qULunXj6Jwq21fobQiKubBKKOZwcJFyJD7F4ACKXO" +
+		"rz-HIvSHMCWW_9dVrRuCpJw0s0aVFbRqopDNhu446nqb4_EDYQM1tTHMozPd_jKxRRD0sH75" +
+		"X8ZoToxFSpLBDbtdWcenxj-zBf6IGWfZnmaetjKEBYJWC7QDQx1A91pJVJCEgieCkoIfTqke" +
+		"QuePpIyu48g2FG3P1zjRF-kumhUTfSjo5qS0YiZQy0E1BMs6M11EvuxXRsHClLHoy5nLYI2S" +
+		"j4zjVjYyxSHyPRPGGo9hwB34yWxzYNtPPGiqXS_dNCpi_zRZwRY4lCGrQ-hYTEWIK1Dm5Olt" +
+		"tvC4_eiQ1dv63NiGkLRJ5kJA3bICN0fzCDY-MBqnd1cWn8YVBijVkgtaoascjL9EywDgJdeH" +
+		"nXK0eeOvUxHHhXJVkNqcibn8O4RQdpVU60TSA-uiu675ytIjcBHC6kTv8A8pmkj_4oypPd-F" +
+		"92YIJC741swkYQoeIHj8rE-ThcMUkF7KqC5VORbZTRp8HsZSqgiJcIPaouuxd1-8Rxrid3fX" +
+		"kE6p8bkrysPYoxWEJgh7ZFsRCPDWX-yTeJwFN0PKFP1j0F6YtlLfK5wv-c4F8ZQHA_-yc_gO" +
+		"Dicy7KmWDZgbTP07e7gEWzw4MFRrndjbDQ"
+
+	mlDSA65KID          = "Suiu29qbfuaBaR4Ats-c6XQBePB_OpAxAwcTR_0KXVM"
+	mlDSA65PublicKeyB64 = "QksvJn5Y1bO0TXGs_Gpla7JpUNV8YdsciAvPof6rRD8JQquL2619cIq7w1YH" +
+		"j22ZolInH-YsdAkeuUr7m5JkxQqIjg3-2AzV-yy9NmfmDVOevkSTAhnNT67RXbs0VaJkgCuf" +
+		"SbzkLudVD-_91GQqVa3mk4aKRgy-wD9PyZpOMLzP-opHXlOVOWZ067galJN1h4gPbb0nvxxP" +
+		"Wp7kPN2LDlOzt_tJxzrfvC1PjFQwNSDCm_l-Ju5X2zQtlXyJOTZSLQlCtB2C7jdyoAVwrftU" +
+		"XBFDkisElvgmoKlwBks23fU0tfjhwc0LVWXqhGtFQx8GGBQ-zol3e7P2EXmtIClf4KbgYq5u" +
+		"7Lwu848qwaItyTt7EmM2IjxVth64wHlVQruy3GXnIurcaGb_qWg764qZmteoPl5uAWwuTDX2" +
+		"92Sa071S7GfsHFxue5lydxIYvpVUu6dyfwuExEubCovYMfz_LJd5zNTKMMatdbBJg-Qd6JPu" +
+		"Xznqc1UYC3CccEXCLTOgg_auB6EUdG0b_cy-5bkEOHm7Wi4SDipGNig_ShzUkkot5qSqPZnd" +
+		"2I9IqqToi_0ep2nYLBB3ny3teW21Qpccoom3aGPt5Zl7fpzhg7Q8zsJ4sQ2SuHRCzgQ1uxYl" +
+		"Fx21VUtHAjnFDSoMOkGyo4gH2wcLR7-z59EPPNl51pljyNefgCnMSkjrBPyz1wiET-uqi23f" +
+		"8Bq2TVk1jmUFxOwdfLsU7SIS30WOzvwD_gMDexUFpMlEQyL1-Y36kaTLjEWGCi2tx1FTULtt" +
+		"Qx5JpryPW6lW5oKw5RMyGpfRliYCiRyQePYqipZGoxOHpvCWhCZIN4meDY7H0RxWWQEpiyCz" +
+		"RQgWkOtMViwao6Jb7wZWbLNMebwLJeQJXWunk-gTEeQaMykVJobwDUiX-E_E7fSybVRTZXhe" +
+		"rY1jrvZKh8C5Gi5VADg5Vs319uN8-dVILRyOOlvjjxclmsRcn6HEvTvxd9MS7lKm2gI8BXIq" +
+		"hzgnTdqNGwTpmDHPV8hygqJWxWXCltBSSgY6OkGkioMAmXjZjYq_Ya9o6AE7WU_hUdm-wZmQ" +
+		"LExwtJWEIBdDxrUxA9L9JL3weNyQtaGItPjXcheZiNBBbJTUxXwIYLnXtT1M0mHzMqGFFWXV" +
+		"KsN_AIdHyv4yDzY9m-tuQRfbQ_2K7r5eDOL1Tj8DZ-s8yXG74MMBqOUvlglJNgNcbuPKLRPb" +
+		"SDoN0E3BYkfeDgiUrXy34a5-vU-PkAWCsgAh539wJUUBxqw90V1Du7eTHFKDJEMSFYwusbPh" +
+		"EX4ZTwoeTHg--8Ysn4HCFWLQ00pfBCteqvMvMflcWwVfTnogcPsJb1bEFVSc3nTzhk6Ln8J-" +
+		"MplyS0Y5mGBEtVko_WlyeFsoDCWj4hqrgU7L-ww8vsCRSQfskH8lodiLzj0xmugiKjWUXbYq" +
+		"98x1zSnB9dmPy5P3UNwwMQdpebtR38N9I-jup4Bzok0-JsaOe7EORZ8ld7kAgDWa4K7BAxjc" +
+		"2eD540Apwxs-VLGFVkXbQgYYeDNG2tW1Xt20-XezJqZVUl6-IZXsqc7DijwNInO3fT5o8ZAc" +
+		"LKUUlzSlEXe8sIlHaxjLoJ-oubRtlKKUbzWOHeyxmYZSxYqQhSQj4sheedGXJEYWJ-Y5DRqB" +
+		"-xpy-cftxL10fdXIUhe1hWFBAoQU3b5xRY8KCytYnfLhsFF4O49xhnax3vuumLpJbCqTXpLu" +
+		"reoKg5PvWfnpFPB0P-ZWQN35mBzqbb3ZV6U0rU55DvyXTuiZOK2Z1TxbaAd1OZMmg0cpuzew" +
+		"gueV-Nh_UubIqNto5RXCd7vqgqdXDUKAiWyYegYIkD4wbGMqIjxV8Oo2ggOcSj9UQPS1rD5u" +
+		"0rLckAzsxyty9Q5JsmKa0w8Eh7Jwe4Yob4xPVWWbJfm916avRgzDxXo5gmY7txdGFYHhlolJ" +
+		"KdhBU9h6f0gtKEtbiUzhp4IWsqAR8riHQs7lLVEz6P537a4kL1r5FjfDf_yjJDBQmy_kdWMD" +
+		"qaNln-MlKK8eENjUO-qZGy0Ql4bMZtNbHXjfJUuSzapA-RqYfkqSLKgQUOW8NTDKhUk73yqC" +
+		"U3TQqDEKaGAoTsPscyMm7u_8QrvUK8kbc-XnxrWZ0BZJBjdinzh2w-QvjbWQ5mqFp4OMgY94" +
+		"__tIU8vvCUNJiYA1RdyodlfPfH5-avpxOCvBD6C7ZIDyQ-6huGEQEAb6DP8ydWIZQ8xY603D" +
+		"oEKKXkJWcP6CJo3nHFEdj_vcEbDQ-WESDpcQFa1fRIiGuALj-sEWcjGdSHyE8QATOcuWl4TL" +
+		"VzRPKAf4tCXx1zyvhJbXQu0jf0yfzVpOhPun4n-xqK4SxPBCeuJOkQ2VG9jDXWH4pnjbAcrq" +
+		"jveJqVti7huMXTLGuqU2uoihBw6mGqu_WSlOP2-XTEyRyvxbv2t-z9V6GPt1V9ceBukA0oGw" +
+		"tJqgD-q7NXFK8zhw7desI5PZMXf3nuVgbJ3xdvAlzkmm5f9RoqQS6_hqwPQEcclq1MEZ3yML" +
+		"5hc99TDtZWy9gGkhR0Hs3QJxxgP7bEqGFP-HjTPnJsrGaT6TjKP7qCxJlcFKLUr5AU_kxMUL" +
+		"eUysWWtSGJ9mpxBvsyW1Juo"
+
+	mlDSA87KID          = "tRn1JNIkgMsABVQBlXeDHxAIcclh-2IX0UdDEzPt5XU"
+	mlDSA87PublicKeyB64 = "5F_8jMc9uIXcZi5ioYzY44AylxF_pWWIFKmFtf8dt7Roz8gruSnx2Gt37RT1" +
+		"rhamU2h3LOUZEkEBBeBFaXWukf22Q7US8STV5gvWi4x-Mf4Bx7DcZa5HBQHMVlpuHfz8_RJW" +
+		"VDPEr-3VEYIeLpYQxFJ14oNt7jXO1p1--mcv0eQxi-9etuiX6LRRqiAt7QQrKq73envj9pkU" +
+		"baIpqL2z_6SWRFln51IXv7yQSPmVZEPYcx-DPrMN4Q2slv_-fPZeoERcPjHoYB4TO-ahAHZP" +
+		"4xluJncmRB8xdR-_mm9YgGRPTnJ15X3isPEF5NsFXVDdHJyTT931NbjeKLDHTARJ8iLNLtC7" +
+		"j7x3XM7oyUBmW0D3EvT34AdQ6eHkzZz_JdGUXD6bylPM1PEu7nWBhW69aPJoRZVuPnvrdh8P" +
+		"51vdMb_i-gGBEzl7OHvVnWKmi4r3-iRauTLmn3eOLO79ITBPu4CZ6hPY6lfBgTGXovda4lEH" +
+		"W1Ha04-FNmnp1fmKNlUJiUGZOhWUhg-6cf5TDuXCn1jyl4r2iMy3Wlg4o1nBEumOJahYOsja" +
+		"wfhh_Vjir7pd5aUuAgkE9bQrwIdONb788-YRloR2jzbgCPBHEhd86-YnYHOB5W6q7hYcFym4" +
+		"3lHb3kdNSMxoJJ6icWK4eZPmDITtbMZCPLNnbZ61CyyrWjoEnvExOB1iP6b7y8nbHnzAJeoE" +
+		"GLna0sxszU6V-izsJP7spwMYp1Fxa3IT9j7b9lpjM4NX-Dj5TsBxgiwkhRJIiFEHs9HE6SRn" +
+		"jHYU6hrwOBBGGfKuNylAvs-mninLtf9sPiCke-Sk90usNMEzwApqcGrMxv_T2OT71pqZcE4S" +
+		"g8hQ2MWNHldTzZWHuDxMNGy5pYE3IT7BCDTGat_iu1xQGo7y7K3Rtnej3xpt64br8HIsT1Aw" +
+		"4g-QGN1bb8U-6iT9kre1tAJf6umW0-SP1MZQ2C261-r5NmOWmFEvJiU9LvaEfIUY6FZcyaVJ" +
+		"XG__V83nMjiCxUp9tHCrLa-P_Sv3lPp8aS2ef71TLuzB14gOLKCzIWEovii0qfHRUfrJeAiw" +
+		"vZi3tDphKprIZYEr_qxvR0YCd4QLUqOwh_kWynztwPdo6ivRnqIRVfhLSgTEAArSrgWHFU1W" +
+		"C8Ckd6T5MpqJhN0x6x8qBePZGHAdYwz8qa9h7wiNLFWBrLRj5DmQLl1CVxnpVrjW33MFso4P" +
+		"8n060N4ghdKSSZsZozkNQ5b7O6yajYy-rSp6QpD8msb8oEX5imFKRaOcviQ2D4TRT45HJxKs" +
+		"63Tb9FtT1JoORzfkdv_E1bL3zSR6oYbTt2Stnpz-7kVqc8KR2N45EkFKxDkRw3IXOte0cq81" +
+		"xoU87S_ntf4KiVZaszuqb2XN2SgxnXBl4EDnpehPmqkD92SAlLrQcTaxaSe47G28K-8MwoVt" +
+		"4eeVkj4UEsSfJN7rbCH2yKl2XJx5huDaS0xn2ODQyNRmgk-5I9hXMUiZDNLvEzx4zuyrcu2d" +
+		"0oXFo3ZoUtVFNCB__TQCf2x27ej9GjLXLDAEi7qnl9Xfb94n0IfeVyGte3-j6NP3DWv8OrLi" +
+		"UjNTaLv6Fay1yzfUaU6LI86-Jd6ckloiGhg7kE0_hd-ZKakZxU1vh0Vzc6DW7MFAPky75iCZ" +
+		"lDXoBpZjTNGo5HR-mCW_ozblu60U9zZA8bn-voANuu_hYwxh-uY1sHTFZOqp2xicnnMChz_G" +
+		"Tm1Je8XCkICYegeiHUryEHA6T6B_L9gW8S_R4ptMD0Sv6b1KHqqKeubwKltCWPUsr2En9iYy" +
+		"pnz06DEL5Wp8KMhrLid2AMPpLI0j1CWGJExXHpBWjfIC8vbYH4YKVl-euRo8eDcuKosb5hxU" +
+		"GM9Jvy1siVXUpIKpkZt2YLP5pEBP_EVOoHPh5LJomrLMpORr1wBKbEkfom7npX1g817bK4Ie" +
+		"YmZELI8zXUUtUkx3LgNTckwjx90Vt6oVXpFEICIUDF_LAVMUftzz6JUvbwOZo8iAZqcnVslA" +
+		"mRXeY_ZPp5eEHFfHlsb8VQ73Rd_p8XlFf5R1WuWiUGp2TzJ-VQvj3BTdQfOwSxR9RUk4xjqN" +
+		"abLqTFcQ7As246bHJXH6XVnd4DbEIDPfNa8FaWb_DNEgQAiXGqa6n7l7aFq5_6Kp0XeBBM0s" +
+		"OzJt4fy8JC6U0DEcMnWxKFDtMM7q06LubQYFCEEdQ5b1Qh2LbQZ898tegmeF--EZ4F4hvYeb" +
+		"ZPV8sM0ZcsKBXyCr585qs00PRxr0S6rReekGRBIvXzMojmid3dxc6DPpdV3x5zxlxaIBxO3i" +
+		"_6axknSSdxnS04_bemWqQ3CLf6mpSqfTIQJT1407GB4QINAAC9Ch3AXUR_n1jr64TGWzbIr8" +
+		"uDcnoVCJlOgmlXpmOwubigAzJattbWRi7k4QYBnA3_4QMjt73n2Co4-F_Qh4boYLpmwWG2Sw" +
+		"cIw2PeXGr2LY2zwkPR4bcSyx1Z6UK5trQpWlpQCxgsvV_RvGzpN22RtHoihPH74K0cBIzCz7" +
+		"tK-jqeuWl1A7af7KmQ66fpRBr5ykTLOsa17WblkcIB_jDvqKfEcdxhPWJUwmOo4TIQS-xH8a" +
+		"rLOy_NQFG2m14_yxwUemXC-QxLUYi6_FIcqwPBKjCdpQtadRdyftQSKO0SP-GxUvamMZzWI7" +
+		"80rXuOBkq5kyYLy9QF9bf_-bL6QLpe1WMCQlOeXZaCPoncgYoT0WZ17jB52Xb2lPWsyXYK54" +
+		"npszkbKJ4OIqfvF8xqRXcVe22VwJuqT9Uy4-4KKQgQ7TXla7Gdm2H7mKl8YXQlsGCT2Ypc8O" +
+		"4t0Sfw7qYAuaDGf752Hbm3fl1bupcB2huIPlIaDP6IRR9XvTYIW2flbwYfhKLmoVKnG85uUi" +
+		"2qtqCjPOIuU3-peT0othfmwKQXaoOqO-V4r6wPL1VHxVFtIYmEdVt0RccUOvpOVR_OAHG9uH" +
+		"OzTmueK5557Qxp0ojtZCHyN-hgoMZJLrvdKkTCxPNo2-mZQbHoVh2FnThZ9JbO49dB8lKXP4" +
+		"_MU5xAnjXMgKXtbfI8w6ZWATE_XWgf2VQMUpGp4wpy44yWQTxHxh_4T9540BGwG0FU0bkgrw" +
+		"A_erseGZnepqdmz5_ScCs84O5Xr5MbYhJLCGGxY6O5GqS-ooB2w0Mt87KbbE4bpYje9CAHH8" +
+		"FX3pDrJyLsyasA3zxmk4OmGpG7Z70ofONJtHRe56R5287vFmuazEEutXn81kNzB-3aJT1ga3" +
+		"vnWZw4CSvFKoWYSA7auLgrHSHFZdITfOrgtmQmGbFhM9kSBdY1UCnpzf65oos3PZWRa2twfU" +
+		"xxLAnPNtrxpRGyvtsapw7ljUagZmuyh3hLCjhAxYmnoE1dbyIWvpCqSlEtVjL1yb_nuLEzgv" +
+		"mZuV02fHxGuWgHTOMVGXpf81Rce3eoBK3lapW1wkzezlk3tcA2bZOtA9qbxdsbVR37kemzQ9" +
+		"K1e3Y0OWhtSj"
+)
+
+func mustMLDSAPrivateKeysetJSON(algorithm jwtmldsa.Algorithm, pubB64, privB64, kid string) string {
+	b64Dec := base64.URLEncoding.WithPadding(base64.NoPadding).Strict()
+	pubBytes, err := b64Dec.DecodeString(pubB64)
+	if err != nil {
+		panic(fmt.Sprintf("DecodeString(pub %v) err = %v", algorithm, err))
+	}
+	seedBytes, err := b64Dec.DecodeString(privB64)
+	if err != nil {
+		panic(fmt.Sprintf("DecodeString(priv %v) err = %v", algorithm, err))
+	}
+	strategy := jwtmldsa.IgnoredKID
+	hasCustomKID := false
+	if kid != "" {
+		strategy = jwtmldsa.CustomKID
+		hasCustomKID = true
+	}
+	params, err := jwtmldsa.NewParameters(strategy, algorithm)
+	if err != nil {
+		panic(fmt.Sprintf("jwtmldsa.NewParameters(%v, %v) err = %v", strategy, algorithm, err))
+	}
+	pubKey, err := jwtmldsa.NewPublicKey(jwtmldsa.PublicKeyOpts{
+		Parameters:   params,
+		KeyBytes:     pubBytes,
+		CustomKID:    kid,
+		HasCustomKID: hasCustomKID,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("jwtmldsa.NewPublicKey(%v) err = %v", algorithm, err))
+	}
+	privKey, err := jwtmldsa.NewPrivateKeyFromPublicKey(
+		secretdata.NewBytesFromData(seedBytes, insecuresecretdataaccess.Token{}),
+		pubKey,
+	)
+	if err != nil {
+		panic(fmt.Sprintf("jwtmldsa.NewPrivateKeyFromPublicKey(%v) err = %v", algorithm, err))
+	}
+	km := keyset.NewManager()
+	id, err := km.AddKey(privKey)
+	if err != nil {
+		panic(fmt.Sprintf("km.AddKey(%v) err = %v", algorithm, err))
+	}
+	if err := km.SetPrimary(id); err != nil {
+		panic(fmt.Sprintf("km.SetPrimary(%d) err = %v", id, err))
+	}
+	handle, err := km.Handle()
+	if err != nil {
+		panic(fmt.Sprintf("km.Handle(%v) err = %v", algorithm, err))
+	}
+	b, err := protojson.Marshal(testkeyset.KeysetMaterial(handle))
+	if err != nil {
+		panic(fmt.Sprintf("protojson.Marshal(%v) err = %v", algorithm, err))
+	}
+	return string(b)
+}
+
+func mustMLDSAPublicKeysetJSON(t *testing.T, algorithm jwtmldsa.Algorithm, pubB64 string, keyID uint32) string {
+	t.Helper()
+	pubBytes, err := base64.URLEncoding.WithPadding(base64.NoPadding).Strict().DecodeString(pubB64)
+	if err != nil {
+		t.Fatalf("DecodeString(%v) err = %v, want nil", algorithm, err)
+	}
+	params, err := jwtmldsa.NewParameters(jwtmldsa.Base64EncodedKeyIDAsKID, algorithm)
+	if err != nil {
+		t.Fatalf("jwtmldsa.NewParameters(Base64EncodedKeyIDAsKID, %v) err = %v, want nil", algorithm, err)
+	}
+	pubKey, err := jwtmldsa.NewPublicKey(jwtmldsa.PublicKeyOpts{
+		Parameters:    params,
+		KeyBytes:      pubBytes,
+		IDRequirement: keyID,
+	})
+	if err != nil {
+		t.Fatalf("jwtmldsa.NewPublicKey(%v) err = %v, want nil", algorithm, err)
+	}
+	km := keyset.NewManager()
+	id, err := km.AddKey(pubKey)
+	if err != nil {
+		t.Fatalf("km.AddKey(%v) err = %v, want nil", algorithm, err)
+	}
+	if err := km.SetPrimary(id); err != nil {
+		t.Fatalf("km.SetPrimary(%d) err = %v, want nil", id, err)
+	}
+	handle, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle(%v) err = %v, want nil", algorithm, err)
+	}
+	return mustJSONSerialize(t, testkeyset.KeysetMaterial(handle))
+}
+
+func TestJWKSetToPublicKeysetMLDSACorrectlySetsKID(t *testing.T) {
+	jwkSet := fmt.Sprintf(`{"keys":[{
+		"kty":"AKP",
+		"pub":%q,
+		"use":"sig",
+		"alg":"ML-DSA-44",
+		"key_ops":["verify"],
+		"kid":%q
+	}]}`, mlDSA44PublicKeyB64, mlDSA44KID)
+
+	kh, err := jwt.JWKSetToPublicKeysetHandle([]byte(jwkSet))
+	if err != nil {
+		t.Fatalf("jwt.JWKSetToPublicKeysetHandle() err = %v, want nil", err)
+	}
+	entry, err := kh.Entry(0)
+	if err != nil {
+		t.Fatalf("kh.Entry(0) err = %v, want nil", err)
+	}
+	pubKey, ok := entry.Key().(*jwtmldsa.PublicKey)
+	if !ok {
+		t.Fatalf("entry.Key() got %T, want *jwtmldsa.PublicKey", entry.Key())
+	}
+	if _, hasIDReq := pubKey.IDRequirement(); hasIDReq {
+		t.Errorf("pubKey.IDRequirement() hasIDRequirement = true, want false")
+	}
+	kid, hasKID := pubKey.KID()
+	if !hasKID || kid != mlDSA44KID {
+		t.Errorf("pubKey.KID() = (%q, %v), want (%q, true)", kid, hasKID, mlDSA44KID)
+	}
+}
+
+func TestJWKSetToPublicKeysetMLDSAWithoutOptionalFieldsSucceeds(t *testing.T) {
+	jwkSet := fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"alg":"ML-DSA-44"}]}`, mlDSA44PublicKeyB64)
+	if _, err := jwt.JWKSetToPublicKeysetHandle([]byte(jwkSet)); err != nil {
+		t.Fatalf("jwt.JWKSetToPublicKeysetHandle(ML-DSA-44) err = %v, want nil", err)
+	}
+}
+
+func TestJWKSetToPublicKeysetInvalidMLDSAJWKSet(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		jwkSet string
+	}{
+		{
+			name:   "without_kty",
+			jwkSet: fmt.Sprintf(`{"keys":[{"pub":%q,"alg":"ML-DSA-44"}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "invalid_kty",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"EC","pub":%q,"alg":"ML-DSA-44"}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "invalid_alg",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"alg":"ML-DSA-99"}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "invalid_use",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"use":"enc","alg":"ML-DSA-44"}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "invalid_key_ops",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"key_ops":["sign"],"alg":"ML-DSA-44"}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "without_pub",
+			jwkSet: `{"keys":[{"kty":"AKP","alg":"ML-DSA-44"}]}`,
+		},
+		{
+			name:   "invalid_pub_length_ml_dsa_44",
+			jwkSet: `{"keys":[{"kty":"AKP","pub":"AAAA","alg":"ML-DSA-44"}]}`,
+		},
+		{
+			name:   "mismatched_pub_length_ml_dsa_65",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"alg":"ML-DSA-65"}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "mismatched_pub_length_ml_dsa_87",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"alg":"ML-DSA-87"}]}`, mlDSA65PublicKeyB64),
+		},
+		{
+			name:   "kid_of_invalid_type",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"alg":"ML-DSA-44","kid":123}]}`, mlDSA44PublicKeyB64),
+		},
+		{
+			name:   "with_private_key",
+			jwkSet: fmt.Sprintf(`{"keys":[{"kty":"AKP","pub":%q,"priv":%q,"alg":"ML-DSA-44"}]}`, mlDSA44PublicKeyB64, mlDSAPrivB64),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := jwt.JWKSetToPublicKeysetHandle([]byte(tc.jwkSet)); err == nil {
+				t.Errorf("jwt.JWKSetToPublicKeysetHandle(%s) err = nil, want error", tc.name)
+			}
+		})
 	}
 }

@@ -24,6 +24,7 @@ import (
 
 	spb "google.golang.org/protobuf/types/known/structpb"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtecdsa"
+	"github.com/tink-crypto/tink-go/v2/jwt/jwtmldsa"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtrsassapkcs1"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtrsassapss"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -395,6 +396,62 @@ func ed25519PublicKeyDataFromStruct(keyStruct *spb.Struct) (key.Key, error) {
 	return ed25519.NewPublicKey(x, 0, params)
 }
 
+func mlDSAPublicKeyDataFromStruct(keyStruct *spb.Struct) (key.Key, error) {
+	alg, err := stringItem(keyStruct, "alg")
+	if err != nil {
+		return nil, err
+	}
+	var algorithm jwtmldsa.Algorithm
+	switch alg {
+	case "ML-DSA-44":
+		algorithm = jwtmldsa.MLDSA44
+	case "ML-DSA-65":
+		algorithm = jwtmldsa.MLDSA65
+	case "ML-DSA-87":
+		algorithm = jwtmldsa.MLDSA87
+	default:
+		return nil, fmt.Errorf("invalid alg header: %q", alg)
+	}
+	if hasItem(keyStruct, "priv") {
+		return nil, fmt.Errorf("private keys cannot be converted")
+	}
+	if err := expectStringItem(keyStruct, "kty", "AKP"); err != nil {
+		return nil, err
+	}
+	if err := validateUseIsSig(keyStruct); err != nil {
+		return nil, err
+	}
+	if err := validateKeyOPSIsVerify(keyStruct); err != nil {
+		return nil, err
+	}
+	pub, err := decodeItem(keyStruct, "pub")
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode pub: %v", err)
+	}
+	customKID := ""
+	hasCustomKID := false
+	strategy := jwtmldsa.IgnoredKID
+	if hasItem(keyStruct, "kid") {
+		kid, err := stringItem(keyStruct, "kid")
+		if err != nil {
+			return nil, err
+		}
+		customKID = kid
+		hasCustomKID = true
+		strategy = jwtmldsa.CustomKID
+	}
+	params, err := jwtmldsa.NewParameters(strategy, algorithm)
+	if err != nil {
+		return nil, err
+	}
+	return jwtmldsa.NewPublicKey(jwtmldsa.PublicKeyOpts{
+		Parameters:   params,
+		KeyBytes:     pub,
+		CustomKID:    customKID,
+		HasCustomKID: hasCustomKID,
+	})
+}
+
 func keysetKeyFromStruct(val *spb.Value, ed25519Support Ed25519SupportType) (key.Key, error) {
 	keyStruct := val.GetStructValue()
 	if keyStruct == nil {
@@ -418,6 +475,8 @@ func keysetKeyFromStruct(val *spb.Value, ed25519Support Ed25519SupportType) (key
 		} else {
 			return nil, fmt.Errorf("Ed25519 is not supported")
 		}
+	case "ML":
+		key, err = mlDSAPublicKeyDataFromStruct(keyStruct)
 	default:
 		return nil, fmt.Errorf("unsupported algorithm prefix: %v", algPrefix)
 	}
@@ -429,7 +488,8 @@ func keysetKeyFromStruct(val *spb.Value, ed25519Support Ed25519SupportType) (key
 
 // ToPublicKeysetHandle converts a Json Web Key (JWK) set into a Tink public KeysetHandle.
 // It requires that all keys in the set have the "alg" field set. Currently, only
-// public keys for algorithms ES256, ES384, ES512, RS256, RS384, RS512 are supported.
+// public keys for algorithms ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512,
+// ML-DSA-44, ML-DSA-65, and ML-DSA-87 are supported.
 // Ed25519 is supported, but it will return a Tink Verification Key instead of JWT verification.
 // TODO - b/436348879: separate JWK Signature and JWT conversions.
 // JWK is defined in https://www.rfc-editor.org/rfc/rfc7517.txt.
@@ -595,6 +655,35 @@ func ed25519PublicKeyToStruct(key *ed25519.PublicKey, encodedKID *string) (*spb.
 	return outKey, nil
 }
 
+func mlDSAPublicKeyToStruct(key *jwtmldsa.PublicKey) (*spb.Struct, error) {
+	params, ok := key.Parameters().(*jwtmldsa.Parameters)
+	if !ok {
+		return nil, fmt.Errorf("invalid parameters type: got %T, want %T", key.Parameters(), (*jwtmldsa.Parameters)(nil))
+	}
+	if params.Algorithm() == jwtmldsa.UnknownAlgorithm {
+		return nil, fmt.Errorf("invalid algorithm")
+	}
+	outKey := &spb.Struct{
+		Fields: map[string]*spb.Value{},
+	}
+	addStringEntry(outKey, "kty", "AKP")
+	addStringEntry(outKey, "pub", base64Encode(key.KeyBytes()))
+	addStringEntry(outKey, "use", "sig")
+	addStringEntry(outKey, "alg", params.Algorithm().String())
+	addKeyOPSVerify(outKey)
+
+	idRequirement, hasIDRequirement := key.IDRequirement()
+	kid, _ := key.KID()
+	var customKID *string
+	if params.KIDStrategy() == jwtmldsa.CustomKID {
+		customKID = &kid
+	}
+	if err := setKeyID(outKey, idRequirement, hasIDRequirement, customKID); err != nil {
+		return nil, err
+	}
+	return outKey, nil
+}
+
 func setKeyID(outKey *spb.Struct, keyID uint32, hasIDRequirement bool, customKID *string) error {
 	if hasIDRequirement { // TINK
 		if customKID != nil {
@@ -609,7 +698,8 @@ func setKeyID(outKey *spb.Struct, keyID uint32, hasIDRequirement bool, customKID
 }
 
 // FromPublicKeysetHandle converts a Tink KeysetHandle into a Json Web Key (JWK) set.
-// Currently only public keys for algorithms ES256, ES384, ES512, RS256, RS384, RS512 are supported.
+// Currently only public keys for algorithms ES256, ES384, ES512, RS256, RS384, RS512,
+// PS256, PS384, PS512, ML-DSA-44, ML-DSA-65, and ML-DSA-87 are supported.
 // Ed25519 is supported, but it will return a Tink Verification Key instead of JWT verification.
 // TODO - b/436348879: separate JWK Signature and JWT conversions.
 // JWK is defined in https://www.rfc-editor.org/rfc/rfc7517.html.
@@ -631,6 +721,8 @@ func FromPublicKeysetHandle(kh *keyset.Handle, ed25519Support Ed25519SupportType
 			keyStruct, err = rsPublicKeyToStruct(k)
 		case *jwtrsassapss.PublicKey:
 			keyStruct, err = psPublicKeyToStruct(k)
+		case *jwtmldsa.PublicKey:
+			keyStruct, err = mlDSAPublicKeyToStruct(k)
 		case *ed25519.PublicKey:
 			switch ed25519Support {
 			case Ed25519SupportNone:

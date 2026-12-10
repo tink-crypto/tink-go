@@ -21,14 +21,16 @@ import (
 
 // JWKSetToPublicKeysetHandle converts a Json Web Key (JWK) set into a Tink KeysetHandle.
 // It requires that all keys in the set have the "alg" field set. Currently, only
-// public keys for algorithms ES256, ES384, ES512, RS256, RS384, and RS512 are supported.
+// public keys for algorithms ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512,
+// ML-DSA-44, ML-DSA-65, and ML-DSA-87 are supported.
 // JWK is defined in https://www.rfc-editor.org/rfc/rfc7517.txt.
 func JWKSetToPublicKeysetHandle(jwkSet []byte) (*keyset.Handle, error) {
 	return jwk.ToPublicKeysetHandle(jwkSet, jwk.Ed25519SupportNone)
 }
 
 // JWKSetFromPublicKeysetHandle converts a Tink KeysetHandle with JWT keys into a Json Web Key (JWK) set.
-// Currently only public keys for algorithms ES256, ES384, ES512, RS256, RS384, and RS512 are supported.
+// Currently only public keys for algorithms ES256, ES384, ES512, RS256, RS384, RS512, PS256, PS384, PS512,
+// ML-DSA-44, ML-DSA-65, and ML-DSA-87 are supported.
 // JWK is defined in https://www.rfc-editor.org/rfc/rfc7517.html.
 func JWKSetFromPublicKeysetHandle(kh *keyset.Handle) ([]byte, error) {
 	return jwk.FromPublicKeysetHandle(kh, jwk.Ed25519SupportNone)
