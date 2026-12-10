@@ -104,6 +104,33 @@ func (k *KeySerialization) clone() *KeySerialization {
 	}
 }
 
+// ParametersSerialization represents a Protobuf serialization of a
+// [key.Parameters].
+type ParametersSerialization struct {
+	keyTemplate *tinkpb.KeyTemplate
+}
+
+// NewParametersSerialization creates a new [ParametersSerialization] from
+// keyTemplate.
+//
+// Returns an error if keyTemplate is nil.
+func NewParametersSerialization(keyTemplate *tinkpb.KeyTemplate) (*ParametersSerialization, error) {
+	if keyTemplate == nil {
+		return nil, fmt.Errorf("protoserialization.NewParametersSerialization: keyTemplate must be non-nil")
+	}
+	return &ParametersSerialization{
+		keyTemplate: proto.CloneOf(keyTemplate),
+	}, nil
+}
+
+// KeyTemplate returns a copy of the proto key template, or nil if p is nil.
+func (p *ParametersSerialization) KeyTemplate() *tinkpb.KeyTemplate {
+	if p == nil || p.keyTemplate == nil {
+		return nil
+	}
+	return proto.CloneOf(p.keyTemplate)
+}
+
 // FallbackProtoKey is a key that wraps a proto key serialization.
 //
 // FallbackProtoKey implements the [key.Key] interface. This is a fallback key

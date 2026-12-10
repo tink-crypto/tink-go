@@ -227,6 +227,100 @@ func TestKeySerializationEqual(t *testing.T) {
 	}
 }
 
+func newParametersSerialization(t *testing.T, keyTemplate *tinkpb.KeyTemplate) *protoserialization.ParametersSerialization {
+	t.Helper()
+	ps, err := protoserialization.NewParametersSerialization(keyTemplate)
+	if err != nil {
+		t.Fatalf("protoserialization.NewParametersSerialization(%v) err = %v, want nil", keyTemplate, err)
+	}
+	return ps
+}
+
+func TestNewParametersSerialization(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		keyTemplate *tinkpb.KeyTemplate
+	}{
+		{
+			name: "tink_output_prefix",
+			keyTemplate: &tinkpb.KeyTemplate{
+				TypeUrl:          testKeyURL,
+				Value:            []byte("123"),
+				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+			},
+		},
+		{
+			name: "raw_output_prefix",
+			keyTemplate: &tinkpb.KeyTemplate{
+				TypeUrl:          testKeyURL,
+				Value:            []byte("456"),
+				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
+			},
+		},
+		{
+			name:        "empty_key_template",
+			keyTemplate: &tinkpb.KeyTemplate{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ps, err := protoserialization.NewParametersSerialization(tc.keyTemplate)
+			if err != nil {
+				t.Fatalf("protoserialization.NewParametersSerialization(%v) err = %v, want nil", tc.keyTemplate, err)
+			}
+			if diff := cmp.Diff(tc.keyTemplate, ps.KeyTemplate(), protocmp.Transform()); diff != "" {
+				t.Errorf("ps.KeyTemplate() for %v diff (-want +got):\n%s", tc.keyTemplate, diff)
+			}
+		})
+	}
+}
+
+func TestNewParametersSerializationNilFails(t *testing.T) {
+	if got, err := protoserialization.NewParametersSerialization(nil); err == nil {
+		t.Errorf("protoserialization.NewParametersSerialization(nil) = (%v, nil), want error", got)
+	}
+}
+
+func TestParametersSerializationKeyTemplateNil(t *testing.T) {
+	var nilPS *protoserialization.ParametersSerialization
+	if got := nilPS.KeyTemplate(); got != nil {
+		t.Errorf("(*ParametersSerialization)(nil).KeyTemplate() = %v, want nil", got)
+	}
+	zeroPS := &protoserialization.ParametersSerialization{}
+	if got := zeroPS.KeyTemplate(); got != nil {
+		t.Errorf("(&ParametersSerialization{}).KeyTemplate() = %v, want nil", got)
+	}
+}
+
+func TestParametersSerializationDefensiveCopy(t *testing.T) {
+	want := &tinkpb.KeyTemplate{
+		TypeUrl:          testKeyURL,
+		Value:            []byte("123"),
+		OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+	}
+	input := proto.CloneOf(want)
+	ps := newParametersSerialization(t, input)
+
+	// Mutating the input KeyTemplate must not affect ps.
+	input.TypeUrl = testKeyURL2
+	input.Value[0] = '9'
+	input.OutputPrefixType = tinkpb.OutputPrefixType_RAW
+
+	got1 := ps.KeyTemplate()
+	if diff := cmp.Diff(want, got1, protocmp.Transform()); diff != "" {
+		t.Errorf("ps.KeyTemplate() after mutating input diff (-want +got):\n%s", diff)
+	}
+
+	// Mutating the returned KeyTemplate must not affect ps.
+	got1.TypeUrl = testKeyURL2
+	got1.Value[0] = '8'
+	got1.OutputPrefixType = tinkpb.OutputPrefixType_LEGACY
+
+	got2 := ps.KeyTemplate()
+	if diff := cmp.Diff(want, got2, protocmp.Transform()); diff != "" {
+		t.Errorf("ps.KeyTemplate() after mutating returned KeyTemplate diff (-want +got):\n%s", diff)
+	}
+}
+
 func mustCreateFallbackProtoKey(t *testing.T, keySerialization *protoserialization.KeySerialization) *protoserialization.FallbackProtoKey {
 	t.Helper()
 	key, err := protoserialization.NewFallbackProtoKey(keySerialization)
