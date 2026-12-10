@@ -16,7 +16,6 @@ package insecurecleartextkeyset_test
 
 import (
 	"bytes"
-	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -133,33 +132,6 @@ func TestWriteAndReadInJson(t *testing.T) {
 	}
 }
 
-func TestLegacyKeysetHandle(t *testing.T) {
-	handle := mustCreateTestKeysetHandle(t)
-	ks := insecurecleartextkeyset.KeysetMaterial(handle)
-	gotHandle1 := insecurecleartextkeyset.KeysetHandle(ks)
-	if !cmp.Equal(gotHandle1, handle) {
-		t.Errorf("insecurecleartextkeyset.KeysetHandle(ks) = %v, want %v", gotHandle1, handle)
-	}
-	serializedKeyset, err := proto.Marshal(ks)
-	if err != nil {
-		t.Fatalf("proto.Marshal() err = %v, want nil", err)
-	}
-	gotHandle2, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewBuffer(serializedKeyset)))
-	if err != nil {
-		t.Fatalf("insecurecleartextkeyset.Read() err = %v, want nil", err)
-	}
-	if !cmp.Equal(gotHandle2, handle) {
-		t.Errorf("insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewBuffer(serializedKeyset))) = %v, want %v", gotHandle2, handle)
-	}
-}
-
-func TestLegacyKeysetHandleWithNilKeysetReturnsNil(t *testing.T) {
-	handle := insecurecleartextkeyset.KeysetHandle(nil)
-	if handle != nil {
-		t.Error("insecurecleartextkeyset.KeysetHandle(nil) != nil, want nil")
-	}
-}
-
 func TestHandleFromReaderWithAnnotationsGetsMonitored(t *testing.T) {
 	defer internalregistry.ClearMonitoringClient()
 	client := &fakemonitoring.Client{}
@@ -245,23 +217,6 @@ func TestHandleFromReaderWithoutAnnotationsDoesNotGetMonitored(t *testing.T) {
 	if len(client.Events()) != 0 {
 		t.Errorf("len(client.Events()) = %d, want 0", len(client.Events()))
 	}
-}
-
-func TestLegacyKeysetHandleFailsWithInvalidKeyset(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		ks   *tinkpb.Keyset
-	}{
-		{name: "nil_keyset", ks: nil},
-		{name: "empty_keyset", ks: &tinkpb.Keyset{}},
-	} {
-		t.Run(fmt.Sprintf("keyset_%v", tc.name), func(t *testing.T) {
-			if got := insecurecleartextkeyset.KeysetHandle(tc.ks); got != nil {
-				t.Errorf("insecurecleartextkeyset.KeysetHandle(%v) = %v, want nil", tc.ks, got)
-			}
-		})
-	}
-
 }
 
 func TestKeysetMaterialLogsKeyExport(t *testing.T) {
