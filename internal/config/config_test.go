@@ -21,6 +21,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
@@ -318,6 +320,59 @@ func (p *failingKeyParser) ParseKey(*protoserialization.KeySerialization) (key.K
 	return nil, p.err
 }
 
+type testParametersSerializer struct {
+	typeURL string
+}
+
+func (s *testParametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate, error) {
+	tp, ok := p.(testParamsWithID)
+	if !ok {
+		return nil, fmt.Errorf("unexpected parameters type %T", p)
+	}
+	return &tinkpb.KeyTemplate{
+		TypeUrl:          s.typeURL,
+		Value:            []byte(tp.id),
+		OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+	}, nil
+}
+
+type testParameters0Serializer struct{}
+
+func (s *testParameters0Serializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate, error) {
+	if _, ok := p.(testParameters0); !ok {
+		return nil, fmt.Errorf("unexpected parameters type %T", p)
+	}
+	return &tinkpb.KeyTemplate{
+		TypeUrl:          typeURL1,
+		Value:            []byte("params0"),
+		OutputPrefixType: tinkpb.OutputPrefixType_RAW,
+	}, nil
+}
+
+type testParametersParser struct {
+	tag string
+}
+
+func (p *testParametersParser) Parse(t *tinkpb.KeyTemplate) (key.Parameters, error) {
+	return testParamsWithID{id: p.tag + string(t.GetValue())}, nil
+}
+
+type failingParametersSerializer struct {
+	err error
+}
+
+func (s *failingParametersSerializer) Serialize(key.Parameters) (*tinkpb.KeyTemplate, error) {
+	return nil, s.err
+}
+
+type failingParametersParser struct {
+	err error
+}
+
+func (p *failingParametersParser) Parse(*tinkpb.KeyTemplate) (key.Parameters, error) {
+	return nil, p.err
+}
+
 func newTestKeySerialization(typeURL string, value []byte, outputPrefixType tinkpb.OutputPrefixType, idRequirement uint32) (*protoserialization.KeySerialization, error) {
 	keyData := &tinkpb.KeyData{
 		TypeUrl:         typeURL,
@@ -325,6 +380,19 @@ func newTestKeySerialization(typeURL string, value []byte, outputPrefixType tink
 		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
 	}
 	return protoserialization.NewKeySerialization(keyData, outputPrefixType, idRequirement)
+}
+
+func newTestParametersSerialization(t *testing.T, typeURL string, value []byte, outputPrefixType tinkpb.OutputPrefixType) *protoserialization.ParametersSerialization {
+	t.Helper()
+	ps, err := protoserialization.NewParametersSerialization(&tinkpb.KeyTemplate{
+		TypeUrl:          typeURL,
+		Value:            value,
+		OutputPrefixType: outputPrefixType,
+	})
+	if err != nil {
+		t.Fatalf("protoserialization.NewParametersSerialization(%q) err = %v, want nil", typeURL, err)
+	}
+	return ps
 }
 
 func TestKeyFromParameters(t *testing.T) {
@@ -559,6 +627,161 @@ func TestParseKeyPropagatesParserError(t *testing.T) {
 	}
 }
 
+func TestSerializeParameters(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddParametersSerializer[testParamsWithID](builder, &testParametersSerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParamsWithID](builder, &testParametersSerializer{typeURL: typeURL0}, token) err = %v, want nil", err)
+	}
+	if err := config.AddParametersSerializer[testParameters0](builder, &testParameters0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParameters0](builder, &testParameters0Serializer{}, token) err = %v, want nil", err)
+	}
+	c := builder.Build()
+
+	p := testParamsWithID{id: "params_bytes"}
+	got, err := c.SerializeParameters(p, token)
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(%v) err = %v, want nil", p, err)
+	}
+	want := &tinkpb.KeyTemplate{
+		TypeUrl:          typeURL0,
+		Value:            []byte("params_bytes"),
+		OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+	}
+	if diff := cmp.Diff(want, got.KeyTemplate(), protocmp.Transform()); diff != "" {
+		t.Errorf("c.SerializeParameters(%v).KeyTemplate() diff (-want +got):\n%s", p, diff)
+	}
+
+	got0, err := c.SerializeParameters(testParameters0{}, token)
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(testParameters0{}) err = %v, want nil", err)
+	}
+	want0 := &tinkpb.KeyTemplate{
+		TypeUrl:          typeURL1,
+		Value:            []byte("params0"),
+		OutputPrefixType: tinkpb.OutputPrefixType_RAW,
+	}
+	if diff := cmp.Diff(want0, got0.KeyTemplate(), protocmp.Transform()); diff != "" {
+		t.Errorf("c.SerializeParameters(testParameters0{}).KeyTemplate() diff (-want +got):\n%s", diff)
+	}
+}
+
+func TestSerializeParametersFails(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddParametersSerializer[testParameters0](builder, &testParameters0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParameters0](builder, &testParameters0Serializer{}, token) err = %v, want nil", err)
+	}
+	c := builder.Build()
+
+	if got, err := c.SerializeParameters(nil, token); err == nil {
+		t.Errorf("c.SerializeParameters(nil) = %v, nil; want error", got)
+	}
+	if got, err := c.SerializeParameters(testParameters1{}, token); err == nil {
+		t.Errorf("c.SerializeParameters(testParameters1{}) = %v, nil; want error", got)
+	}
+}
+
+func TestSerializeParametersPropagatesSerializerError(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+	errSerializer := errors.New("serializer failure")
+
+	if err := config.AddParametersSerializer[testParameters0](builder, &failingParametersSerializer{err: errSerializer}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParameters0](builder, &failingParametersSerializer{err: errSerializer}, token) err = %v, want nil", err)
+	}
+	c := builder.Build()
+
+	_, err := c.SerializeParameters(testParameters0{}, token)
+	if !errors.Is(err, errSerializer) {
+		t.Errorf("c.SerializeParameters(testParameters0{}) err = %v, want %v", err, errSerializer)
+	}
+}
+
+func TestParseParameters(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddParametersParser(builder, typeURL0, &testParametersParser{tag: "p0:"}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(%q) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersParser(builder, typeURL1, &testParametersParser{tag: "p1:"}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(%q) err = %v, want nil", typeURL1, err)
+	}
+	c := builder.Build()
+
+	ps0 := newTestParametersSerialization(t, typeURL0, []byte("val0"), tinkpb.OutputPrefixType_TINK)
+	got0, err := c.ParseParameters(ps0, token)
+	if err != nil {
+		t.Fatalf("c.ParseParameters(%v) err = %v, want nil", ps0, err)
+	}
+	want0 := testParamsWithID{id: "p0:val0"}
+	if !got0.Equal(want0) {
+		t.Errorf("c.ParseParameters(%v) = %v, want %v", ps0, got0, want0)
+	}
+
+	ps1 := newTestParametersSerialization(t, typeURL1, []byte("val1"), tinkpb.OutputPrefixType_TINK)
+	got1, err := c.ParseParameters(ps1, token)
+	if err != nil {
+		t.Fatalf("c.ParseParameters(%v) err = %v, want nil", ps1, err)
+	}
+	want1 := testParamsWithID{id: "p1:val1"}
+	if !got1.Equal(want1) {
+		t.Errorf("c.ParseParameters(%v) = %v, want %v", ps1, got1, want1)
+	}
+}
+
+func TestParseParametersFails(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddParametersParser(builder, typeURL0, &testParametersParser{}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(builder, %q, &testParametersParser{}, token) err = %v, want nil", typeURL0, err)
+	}
+	c := builder.Build()
+
+	if got, err := c.ParseParameters(nil, token); err == nil {
+		t.Errorf("c.ParseParameters(nil) = %v, nil; want error", got)
+	}
+
+	zeroPS := &protoserialization.ParametersSerialization{}
+	if got, err := c.ParseParameters(zeroPS, token); err == nil {
+		t.Errorf("c.ParseParameters(&protoserialization.ParametersSerialization{}) = %v, nil; want error", got)
+	}
+
+	unregisteredPS := newTestParametersSerialization(t, typeURL1, []byte("val"), tinkpb.OutputPrefixType_TINK)
+	if got, err := c.ParseParameters(unregisteredPS, token); err == nil {
+		t.Errorf("c.ParseParameters(%v) = %v, nil; want error", unregisteredPS, got)
+	}
+
+	emptyPS, err := protoserialization.NewParametersSerialization(&tinkpb.KeyTemplate{})
+	if err != nil {
+		t.Fatalf("protoserialization.NewParametersSerialization(&tinkpb.KeyTemplate{}) err = %v, want nil", err)
+	}
+	if got, err := c.ParseParameters(emptyPS, token); err == nil {
+		t.Errorf("c.ParseParameters(emptyPS) = %v, nil; want error", got)
+	}
+}
+
+func TestParseParametersPropagatesParserError(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+	errParser := errors.New("parser failure")
+
+	if err := config.AddParametersParser(builder, typeURL0, &failingParametersParser{err: errParser}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(builder, %q) err = %v, want nil", typeURL0, err)
+	}
+	c := builder.Build()
+
+	ps := newTestParametersSerialization(t, typeURL0, []byte("val"), tinkpb.OutputPrefixType_TINK)
+	_, err := c.ParseParameters(ps, token)
+	if !errors.Is(err, errParser) {
+		t.Errorf("c.ParseParameters(%v) err = %v, want %v", ps, err, errParser)
+	}
+}
+
 func TestAddKeyCreatorRejectsNilBuilderOrCreator(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -682,9 +905,96 @@ func TestAddKeyParserFailsWithDuplicates(t *testing.T) {
 	}
 }
 
+func TestAddParametersSerializerRejectsNil(t *testing.T) {
+	tests := []struct {
+		name       string
+		builder    *config.Builder
+		serializer protoserialization.ParametersSerializer
+	}{
+		{
+			name:       "nil_builder",
+			builder:    nil,
+			serializer: &testParametersSerializer{},
+		},
+		{
+			name:       "nil_serializer",
+			builder:    config.NewBuilder(),
+			serializer: nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := config.AddParametersSerializer[testParameters0](tc.builder, tc.serializer, internalapi.Token{}); err == nil {
+				t.Errorf("config.AddParametersSerializer[testParameters0](builder==nil:%v, serializer==nil:%v, internalapi.Token{}) err = nil, want error", tc.builder == nil, tc.serializer == nil)
+			}
+		})
+	}
+}
+
+func TestAddParametersSerializerFailsWithDuplicates(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddParametersSerializer[testParamsWithID](builder, &testParametersSerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParamsWithID](builder, &testParametersSerializer{typeURL: %q}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersSerializer[testParamsWithID](builder, &testParametersSerializer{typeURL: typeURL1}, token); err == nil {
+		t.Errorf("config.AddParametersSerializer[testParamsWithID](builder, duplicate testParamsWithID) err = nil, want error")
+	}
+}
+
+func TestAddParametersParserRejectsInvalidArgs(t *testing.T) {
+	tests := []struct {
+		name    string
+		builder *config.Builder
+		typeURL string
+		parser  protoserialization.ParametersParser
+	}{
+		{
+			name:    "nil_builder",
+			builder: nil,
+			typeURL: typeURL0,
+			parser:  &testParametersParser{},
+		},
+		{
+			name:    "empty_type_url",
+			builder: config.NewBuilder(),
+			typeURL: "",
+			parser:  &testParametersParser{},
+		},
+		{
+			name:    "nil_parser",
+			builder: config.NewBuilder(),
+			typeURL: typeURL0,
+			parser:  nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := config.AddParametersParser(tc.builder, tc.typeURL, tc.parser, internalapi.Token{}); err == nil {
+				t.Errorf("config.AddParametersParser(builder==nil:%v, %q, parser==nil:%v) err = nil, want error", tc.builder == nil, tc.typeURL, tc.parser == nil)
+			}
+		})
+	}
+}
+
+func TestAddParametersParserFailsWithDuplicates(t *testing.T) {
+	builder := config.NewBuilder()
+	token := internalapi.Token{}
+
+	if err := config.AddParametersParser(builder, typeURL0, &testParametersParser{tag: "a"}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(builder, %q, &testParametersParser{tag: %q}, token) err = %v, want nil", typeURL0, "a", err)
+	}
+	if err := config.AddParametersParser(builder, typeURL0, &testParametersParser{tag: "b"}, token); err == nil {
+		t.Errorf("config.AddParametersParser(builder, %q, &testParametersParser{tag: %q}, token) err = nil, want error", typeURL0, "b")
+	}
+}
+
 func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	token := internalapi.Token{}
 	var b config.Builder
+	ps0 := newTestParametersSerialization(t, typeURL0, []byte("v0"), tinkpb.OutputPrefixType_TINK)
+	ps1 := newTestParametersSerialization(t, typeURL1, []byte("v1"), tinkpb.OutputPrefixType_TINK)
 
 	ks0, err := newTestKeySerialization(typeURL0, []byte("v0"), tinkpb.OutputPrefixType_TINK, 10)
 	if err != nil {
@@ -709,6 +1019,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	if got, err := empty.ParseKey(ks0, token); err == nil {
 		t.Errorf("empty.ParseKey(ks0) = %v, nil; want error", got)
 	}
+	if got, err := empty.SerializeParameters(testParamsWithID{id: "v0"}, token); err == nil {
+		t.Errorf("empty.SerializeParameters(testParamsWithID) = %v, nil; want error", got)
+	}
+	if got, err := empty.ParseParameters(ps0, token); err == nil {
+		t.Errorf("empty.ParseParameters(ps0) = %v, nil; want error", got)
+	}
 
 	// Registering on the zero-value Builder works across all registration functions.
 	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive0](&b, primitive0Constructor, token); err != nil {
@@ -722,6 +1038,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	}
 	if err := config.AddKeyParser(&b, typeURL0, &testKeyParser{}, token); err != nil {
 		t.Fatalf("config.AddKeyParser(&b, %q, &testKeyParser{}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersSerializer[testParamsWithID](&b, &testParametersSerializer{typeURL: typeURL0}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParamsWithID](b, &testParametersSerializer{typeURL: %q}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersParser(&b, typeURL0, &testParametersParser{}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(&b, %q, &testParametersParser{}, token) err = %v, want nil", typeURL0, err)
 	}
 
 	// Mutating b after empty := b.Build() must not affect empty.
@@ -742,6 +1064,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	if _, err := c1.ParseKey(ks0, token); err != nil {
 		t.Fatalf("c1.ParseKey(ks0) err = %v, want nil", err)
 	}
+	if _, err := c1.SerializeParameters(testParamsWithID{id: "v0"}, token); err != nil {
+		t.Fatalf("c1.SerializeParameters(testParamsWithID) err = %v, want nil", err)
+	}
+	if _, err := c1.ParseParameters(ps0, token); err != nil {
+		t.Fatalf("c1.ParseParameters(ps0) err = %v, want nil", err)
+	}
 
 	// Mutate b further across all maps and verify c1 remains unaffected.
 	if err := config.AddKeyCreator[testParameters0](&b, createTestKey0, token); err != nil {
@@ -753,6 +1081,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	if err := config.AddKeyParser(&b, typeURL1, &testKeyParser{}, token); err != nil {
 		t.Fatalf("config.AddKeyParser(&b, %q, &testKeyParser{}, token) err = %v, want nil", typeURL1, err)
 	}
+	if err := config.AddParametersSerializer[testParameters0](&b, &testParameters0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParameters0](b, &testParameters0Serializer{}, token) err = %v, want nil", err)
+	}
+	if err := config.AddParametersParser(&b, typeURL1, &testParametersParser{}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(&b, %q, &testParametersParser{}, token) err = %v, want nil", typeURL1, err)
+	}
 
 	if got, err := c1.KeyFromParameters(testParameters0{}, 0, token); err == nil {
 		t.Errorf("c1.KeyFromParameters(testParameters0{}, 0) = %v, nil; want error", got)
@@ -762,6 +1096,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	}
 	if got, err := c1.ParseKey(ks1, token); err == nil {
 		t.Errorf("c1.ParseKey(ks1) = %v, nil; want error", got)
+	}
+	if got, err := c1.SerializeParameters(testParameters0{}, token); err == nil {
+		t.Errorf("c1.SerializeParameters(testParameters0{}) = %v, nil; want error", got)
+	}
+	if got, err := c1.ParseParameters(ps1, token); err == nil {
+		t.Errorf("c1.ParseParameters(ps1) = %v, nil; want error", got)
 	}
 
 	// A newly built c2 sees the additional registrations.
@@ -774,6 +1114,12 @@ func TestZeroValueBuilderAndImmutability(t *testing.T) {
 	}
 	if _, err := c2.ParseKey(ks1, token); err != nil {
 		t.Errorf("c2.ParseKey(ks1) err = %v, want nil", err)
+	}
+	if _, err := c2.SerializeParameters(testParameters0{}, token); err != nil {
+		t.Errorf("c2.SerializeParameters(testParameters0{}) err = %v, want nil", err)
+	}
+	if _, err := c2.ParseParameters(ps1, token); err != nil {
+		t.Errorf("c2.ParseParameters(ps1) err = %v, want nil", err)
 	}
 }
 

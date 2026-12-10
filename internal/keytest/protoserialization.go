@@ -191,3 +191,13 @@ func AddKeySerializer(b *config.Builder, t internalapi.Token) error {
 func AddKeyParser(b *config.Builder, t internalapi.Token) error {
 	return config.AddKeyParser(b, typeURL, &keyParser{}, t)
 }
+
+// AddParametersSerializer adds a parameters serializer for [*Parameters] to b.
+func AddParametersSerializer(b *config.Builder, t internalapi.Token) error {
+	return config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t)
+}
+
+// AddParametersParser adds a parameters parser for [*Parameters] to b.
+func AddParametersParser(b *config.Builder, t internalapi.Token) error {
+	return config.AddParametersParser(b, typeURL, &parametersParser{}, t)
+}

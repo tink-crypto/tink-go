@@ -423,6 +423,57 @@ func TestConfigAddKeySerializerAndParser(t *testing.T) {
 	}
 }
 
+func TestConfigAddParametersSerializerAndParser(t *testing.T) {
+	b := config.NewBuilder()
+	if err := keytest.AddParametersSerializer(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddParametersSerializer() err = %v, want nil", err)
+	}
+	if err := keytest.AddParametersParser(b, internalapi.Token{}); err != nil {
+		t.Fatalf("keytest.AddParametersParser() err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	for _, tc := range []struct {
+		name            string
+		variant         keytest.Variant
+		wantKeyTemplate *tinkpb.KeyTemplate
+	}{
+		{
+			name:            "TINK",
+			variant:         keytest.VariantTink,
+			wantKeyTemplate: mustCreateKeyTemplate(t, tinkpb.OutputPrefixType_TINK, 16),
+		},
+		{
+			name:            "CRUNCHY",
+			variant:         keytest.VariantCrunchy,
+			wantKeyTemplate: mustCreateKeyTemplate(t, tinkpb.OutputPrefixType_CRUNCHY, 16),
+		},
+		{
+			name:            "NO_PREFIX",
+			variant:         keytest.VariantNoPrefix,
+			wantKeyTemplate: mustCreateKeyTemplate(t, tinkpb.OutputPrefixType_RAW, 16),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params := mustCreateParameters(t, tc.variant)
+			paramsSerialization, err := cfg.SerializeParameters(params, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("cfg.SerializeParameters(%v) err = %v, want nil", params, err)
+			}
+			if diff := cmp.Diff(tc.wantKeyTemplate, paramsSerialization.KeyTemplate(), protocmp.Transform()); diff != "" {
+				t.Errorf("cfg.SerializeParameters(%v) returned unexpected diff (-want +got):\n%s", params, diff)
+			}
+			got, err := cfg.ParseParameters(paramsSerialization, internalapi.Token{})
+			if err != nil {
+				t.Fatalf("cfg.ParseParameters(%v) err = %v, want nil", paramsSerialization, err)
+			}
+			if !got.Equal(params) {
+				t.Errorf("cfg.ParseParameters(%v) = %v, want %v", paramsSerialization, got, params)
+			}
+		})
+	}
+}
+
 func TestConfigAddKeySerializerAndParser_FailsWithNilBuilder(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -430,6 +481,8 @@ func TestConfigAddKeySerializerAndParser_FailsWithNilBuilder(t *testing.T) {
 	}{
 		{name: "AddKeySerializer", add: keytest.AddKeySerializer},
 		{name: "AddKeyParser", add: keytest.AddKeyParser},
+		{name: "AddParametersSerializer", add: keytest.AddParametersSerializer},
+		{name: "AddParametersParser", add: keytest.AddParametersParser},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.add(nil, internalapi.Token{}); err == nil {
@@ -446,6 +499,8 @@ func TestConfigAddKeySerializerAndParser_FailsIfCalledTwice(t *testing.T) {
 	}{
 		{name: "AddKeySerializer", add: keytest.AddKeySerializer},
 		{name: "AddKeyParser", add: keytest.AddKeyParser},
+		{name: "AddParametersSerializer", add: keytest.AddParametersSerializer},
+		{name: "AddParametersParser", add: keytest.AddParametersParser},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := config.NewBuilder()
