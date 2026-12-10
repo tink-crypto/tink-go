@@ -731,3 +731,761 @@ func TestBuilder_BuildInvalidOptionsFail(t *testing.T) {
 		})
 	}
 }
+
+func TestNewBuilderFromHandle_NilArgsFail(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+	h, err := keyset.NewHandleFromParameters(params, cfg)
+	if err != nil {
+		t.Fatalf("keyset.NewHandleFromParameters(%v, cfg) err = %v, want nil", params, err)
+	}
+	_, addNilKeyErr := keyset.NewBuilder(cfg).AddKey(nil).Build()
+	if addNilKeyErr == nil {
+		t.Fatalf("keyset.NewBuilder(cfg).AddKey(nil).Build() err = nil, want error")
+	}
+
+	tests := []struct {
+		name   string
+		handle *keyset.Handle
+		kgc    keyset.KeyGenConfig
+	}{
+		{name: "nil_handle", handle: nil, kgc: cfg},
+		{name: "nil_config", handle: h, kgc: nil},
+		{name: "both_nil", handle: nil, kgc: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			keyGenCalls := 0
+			kgc := tc.kgc
+			if kgc != nil {
+				kgc = &stubKeyGenConfig{
+					keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+						keyGenCalls++
+						return nil, errors.New("unexpected call to KeyFromParameters")
+					},
+				}
+			}
+			_, wantErr := keyset.NewBuilderFromHandle(tc.handle, kgc).Build()
+			if wantErr == nil {
+				t.Fatalf("keyset.NewBuilderFromHandle(%v, %T).Build() err = nil, want error", tc.handle, kgc)
+			}
+			if wantErr.Error() == addNilKeyErr.Error() {
+				t.Fatalf("keyset.NewBuilderFromHandle(%v, %T).Build() err = %q matches AddKey(nil) err, want distinct errors", tc.handle, kgc, wantErr)
+			}
+
+			_, gotErr := keyset.NewBuilderFromHandle(tc.handle, kgc).
+				AddNewKeyFromParameters(params, keyset.AsPrimary()).
+				SetPrimary(999).
+				SetStatus(999, keyset.Unknown).
+				Delete(999).
+				AddKey(nil).
+				Build(nil)
+			if keyGenCalls != 0 {
+				t.Errorf("NewBuilderFromHandle(%v, %T).AddNewKeyFromParameters(%v): KeyFromParameters call count = %d, want 0", tc.handle, kgc, params, keyGenCalls)
+			}
+			if gotErr == nil {
+				t.Fatalf("chained NewBuilderFromHandle(%v, %T)...Build(nil) err = nil, want %q", tc.handle, kgc, wantErr)
+			}
+			if gotErr.Error() != wantErr.Error() {
+				t.Errorf("chained NewBuilderFromHandle(%v, %T)...Build(nil) err = %q, want first error %q", tc.handle, kgc, gotErr, wantErr)
+			}
+		})
+	}
+}
+
+func TestNewBuilderFromHandle_CopiesEntriesAndAddsNewKey(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	k3 := mustNewKeytestKey(t, keytest.VariantNoPrefix, equalTestKeyBytes1, 0)
+
+	h1, err := keyset.NewBuilder(cfg).
+		AddKey(k1, keyset.AsPrimary()).
+		AddKey(k2, keyset.WithStatus(keyset.Disabled)).
+		Build()
+	if err != nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(k1, AsPrimary()).AddKey(k2, WithStatus(Disabled)).Build() err = %v, want nil", err)
+	}
+
+	h2, err := keyset.NewBuilderFromHandle(h1, cfg).
+		AddKey(k3).
+		Build()
+	if err != nil {
+		t.Fatalf("NewBuilderFromHandle(h1, cfg).AddKey(%v).Build() err = %v, want nil", k3, err)
+	}
+
+	if got := h2.Len(); got != 3 {
+		t.Fatalf("h2.Len() = %d, want 3", got)
+	}
+	entry2, err := h2.Entry(2)
+	if err != nil {
+		t.Fatalf("h2.Entry(2) err = %v, want nil", err)
+	}
+	id3 := entry2.KeyID()
+	if id3 == 101 || id3 == 202 {
+		t.Errorf("NewBuilderFromHandle(h1, cfg).AddKey(%v) assigned existing key ID %d, want ID distinct from 101 and 202", k3, id3)
+	}
+
+	wantEntries := []struct {
+		key       key.Key
+		keyID     uint32
+		status    keyset.KeyStatus
+		isPrimary bool
+	}{
+		{key: k1, keyID: 101, status: keyset.Enabled, isPrimary: true},
+		{key: k2, keyID: 202, status: keyset.Disabled, isPrimary: false},
+		{key: k3, keyID: id3, status: keyset.Enabled, isPrimary: false},
+	}
+	for i, want := range wantEntries {
+		entry, err := h2.Entry(i)
+		if err != nil {
+			t.Fatalf("h2.Entry(%d) err = %v, want nil", i, err)
+		}
+		if entry.KeyID() != want.keyID || entry.KeyStatus() != want.status || entry.IsPrimary() != want.isPrimary {
+			t.Errorf("h2.Entry(%d) = (id=%d, status=%v, primary=%v), want (id=%d, status=%v, primary=%v)",
+				i, entry.KeyID(), entry.KeyStatus(), entry.IsPrimary(), want.keyID, want.status, want.isPrimary)
+		}
+		if !entry.Key().Equal(want.key) {
+			t.Errorf("h2.Entry(%d).Key() = %v, want %v", i, entry.Key(), want.key)
+		}
+	}
+}
+
+func TestNewBuilderFromHandle_AddKeyRejectsExistingKeyIDs(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	rawKey := mustNewKeytestKey(t, keytest.VariantNoPrefix, equalTestKeyBytes1, 0)
+
+	h1, err := keyset.NewBuilder(cfg).
+		AddKey(k1, keyset.AsPrimary()).
+		AddKey(k2, keyset.WithStatus(keyset.Disabled)).
+		Build()
+	if err != nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(k1, AsPrimary()).AddKey(k2, WithStatus(Disabled)).Build() err = %v, want nil", err)
+	}
+
+	tests := []struct {
+		name  string
+		keyID uint32
+	}{
+		{name: "existing_primary_id", keyID: 101},
+		{name: "existing_disabled_id", keyID: 202},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := keyset.NewBuilderFromHandle(h1, cfg).AddKey(rawKey, keyset.WithFixedID(tc.keyID)).Build(); err == nil {
+				t.Errorf("NewBuilderFromHandle(h1, cfg).AddKey(rawKey, WithFixedID(%d)).Build() err = nil, want error", tc.keyID)
+			}
+		})
+	}
+}
+
+func TestNewBuilderFromHandle_AddNewKeyRejectsExistingKeyIDBeforeKeyGen(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	h1, err := keyset.NewBuilder(cfg).AddKey(k1, keyset.AsPrimary()).Build()
+	if err != nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(k1, AsPrimary()).Build() err = %v, want nil", err)
+	}
+
+	keyGenCalls := 0
+	countingCfg := &stubKeyGenConfig{
+		keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+			keyGenCalls++
+			return nil, errors.New("unexpected call to KeyFromParameters")
+		},
+	}
+	if _, err := keyset.NewBuilderFromHandle(h1, countingCfg).AddNewKeyFromParameters(params, keyset.WithFixedID(101)).Build(); err == nil {
+		t.Errorf("NewBuilderFromHandle(h1, countingCfg).AddNewKeyFromParameters(%v, WithFixedID(101)).Build() err = nil, want error", params)
+	}
+	if keyGenCalls != 0 {
+		t.Errorf("AddNewKeyFromParameters(%v, WithFixedID(101)): KeyFromParameters call count = %d, want 0", params, keyGenCalls)
+	}
+}
+
+func TestNewBuilderFromHandle_MutationsDoNotAffectOriginalHandle(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	h1, err := keyset.NewBuilder(cfg).
+		AddKey(k1, keyset.AsPrimary()).
+		AddKey(k2).
+		Build()
+	if err != nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(k1, AsPrimary()).AddKey(k2).Build() err = %v, want nil", err)
+	}
+
+	if _, err := keyset.NewBuilderFromHandle(h1, cfg).
+		SetPrimary(202).
+		SetStatus(101, keyset.Disabled).
+		Delete(101).
+		AddNewKeyFromParameters(params, keyset.AsPrimary()).
+		Build(); err != nil {
+		t.Fatalf("NewBuilderFromHandle(h1, cfg).SetPrimary(202).SetStatus(101, Disabled).Delete(101).AddNewKeyFromParameters(%v, AsPrimary()).Build() err = %v, want nil", params, err)
+	}
+
+	if got := h1.Len(); got != 2 {
+		t.Fatalf("h1.Len() = %d, want 2", got)
+	}
+	wantEntries := []struct {
+		key       key.Key
+		keyID     uint32
+		isPrimary bool
+	}{
+		{key: k1, keyID: 101, isPrimary: true},
+		{key: k2, keyID: 202, isPrimary: false},
+	}
+	for i, want := range wantEntries {
+		entry, err := h1.Entry(i)
+		if err != nil {
+			t.Fatalf("h1.Entry(%d) err = %v, want nil", i, err)
+		}
+		if entry.KeyID() != want.keyID || entry.KeyStatus() != keyset.Enabled || entry.IsPrimary() != want.isPrimary {
+			t.Errorf("h1.Entry(%d) = (id=%d, status=%v, primary=%v), want (id=%d, status=Enabled, primary=%v)",
+				i, entry.KeyID(), entry.KeyStatus(), entry.IsPrimary(), want.keyID, want.isPrimary)
+		}
+		if !entry.Key().Equal(want.key) {
+			t.Errorf("h1.Entry(%d).Key() = %v, want %v", i, entry.Key(), want.key)
+		}
+	}
+}
+
+func TestBuilder_NewBuilderFromHandleDoesNotLogKeyExport(t *testing.T) {
+	t.Cleanup(func() { internalregistry.ClearMonitoringClient() })
+	fakeClient := fakemonitoring.NewClient("fake_client")
+	if err := internalregistry.RegisterMonitoringClient(fakeClient); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient(%v) err = %v, want nil", fakeClient, err)
+	}
+
+	cfg := mustNewKeyGenTestConfig(t)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+	annotations := map[string]string{"env": "test"}
+	h, err := keyset.NewHandleFromParameters(params, cfg, keyset.WithAnnotations(annotations))
+	if err != nil {
+		t.Fatalf("keyset.NewHandleFromParameters(%v, cfg, WithAnnotations(%v)) err = %v, want nil", params, annotations, err)
+	}
+
+	if _, err := keyset.NewBuilderFromHandle(h, cfg).
+		AddNewKeyFromParameters(params).
+		Build(); err != nil {
+		t.Fatalf("keyset.NewBuilderFromHandle(h, cfg).AddNewKeyFromParameters(%v).Build() err = %v, want nil", params, err)
+	}
+	if got := len(fakeClient.KeyExportsLogs()); got != 0 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) = %d, want 0", got)
+	}
+}
+
+func TestBuilder_SetPrimary(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	k3 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 303)
+
+	tests := []struct {
+		name        string
+		targetID    uint32
+		wantPrimary uint32
+	}{
+		{name: "idempotent_on_current_primary", targetID: 101, wantPrimary: 101},
+		{name: "promotes_enabled_key", targetID: 202, wantPrimary: 202},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h, err := keyset.NewBuilder(cfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2).
+				AddKey(k3, keyset.WithStatus(keyset.Disabled)).
+				SetPrimary(tc.targetID).
+				Build()
+			if err != nil {
+				t.Fatalf("NewBuilder(cfg)...SetPrimary(%d).Build() err = %v, want nil", tc.targetID, err)
+			}
+			if got := h.Len(); got != 3 {
+				t.Fatalf("h.Len() = %d, want 3", got)
+			}
+			primary, err := h.Primary()
+			if err != nil {
+				t.Fatalf("h.Primary() err = %v, want nil", err)
+			}
+			if got := primary.KeyID(); got != tc.wantPrimary {
+				t.Errorf("SetPrimary(%d) produced h.Primary().KeyID() = %d, want %d", tc.targetID, got, tc.wantPrimary)
+			}
+			wantEntries := []struct {
+				keyID  uint32
+				status keyset.KeyStatus
+			}{
+				{keyID: 101, status: keyset.Enabled},
+				{keyID: 202, status: keyset.Enabled},
+				{keyID: 303, status: keyset.Disabled},
+			}
+			for i, want := range wantEntries {
+				entry, err := h.Entry(i)
+				if err != nil {
+					t.Fatalf("h.Entry(%d) err = %v, want nil", i, err)
+				}
+				wantIsPrimary := want.keyID == tc.wantPrimary
+				if entry.KeyID() != want.keyID || entry.KeyStatus() != want.status || entry.IsPrimary() != wantIsPrimary {
+					t.Errorf("h.Entry(%d) = (id=%d, status=%v, primary=%v), want (id=%d, status=%v, primary=%v)",
+						i, entry.KeyID(), entry.KeyStatus(), entry.IsPrimary(), want.keyID, want.status, wantIsPrimary)
+				}
+			}
+		})
+	}
+}
+
+func TestBuilder_SetPrimary_ErrorsAndStickyError(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	k3 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 303)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	_, addNilKeyErr := keyset.NewBuilder(cfg).AddKey(nil).Build()
+	if addNilKeyErr == nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(nil).Build() err = nil, want error")
+	}
+
+	tests := []struct {
+		name  string
+		keyID uint32
+	}{
+		{name: "unknown_id", keyID: 999},
+		{name: "disabled_key", keyID: 202},
+		{name: "destroyed_key", keyID: 303},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, wantErr := keyset.NewBuilder(cfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2, keyset.WithStatus(keyset.Disabled)).
+				AddKey(k3, keyset.WithStatus(keyset.Destroyed)).
+				SetPrimary(tc.keyID).
+				Build()
+			if wantErr == nil {
+				t.Fatalf("NewBuilder(cfg)...SetPrimary(%d).Build() err = nil, want error", tc.keyID)
+			}
+			if wantErr.Error() == addNilKeyErr.Error() {
+				t.Fatalf("SetPrimary(%d) err = %q matches AddKey(nil) err, want distinct errors", tc.keyID, wantErr)
+			}
+
+			keyGenCalls := 0
+			countingCfg := &stubKeyGenConfig{
+				keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+					keyGenCalls++
+					return nil, errors.New("unexpected call to KeyFromParameters")
+				},
+			}
+			_, gotErr := keyset.NewBuilder(countingCfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2, keyset.WithStatus(keyset.Disabled)).
+				AddKey(k3, keyset.WithStatus(keyset.Destroyed)).
+				SetPrimary(tc.keyID).
+				AddNewKeyFromParameters(params).
+				SetPrimary(101).
+				AddKey(nil).
+				Build(nil)
+			if keyGenCalls != 0 {
+				t.Errorf("SetPrimary(%d).AddNewKeyFromParameters(%v): KeyFromParameters call count = %d, want 0", tc.keyID, params, keyGenCalls)
+			}
+			if gotErr == nil {
+				t.Fatalf("chained SetPrimary(%d)...Build(nil) err = nil, want %q", tc.keyID, wantErr)
+			}
+			if gotErr.Error() != wantErr.Error() {
+				t.Errorf("chained SetPrimary(%d)...Build(nil) err = %q, want first error %q", tc.keyID, gotErr, wantErr)
+			}
+		})
+	}
+}
+
+func TestBuilder_SetStatus(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+
+	tests := []struct {
+		name         string
+		initialK2    keyset.KeyStatus
+		targetID     uint32
+		targetStatus keyset.KeyStatus
+		wantK2Status keyset.KeyStatus
+	}{
+		{name: "primary_enabled_idempotent", initialK2: keyset.Enabled, targetID: 101, targetStatus: keyset.Enabled, wantK2Status: keyset.Enabled},
+		{name: "enabled_to_disabled", initialK2: keyset.Enabled, targetID: 202, targetStatus: keyset.Disabled, wantK2Status: keyset.Disabled},
+		{name: "enabled_to_destroyed", initialK2: keyset.Enabled, targetID: 202, targetStatus: keyset.Destroyed, wantK2Status: keyset.Destroyed},
+		{name: "disabled_to_destroyed", initialK2: keyset.Disabled, targetID: 202, targetStatus: keyset.Destroyed, wantK2Status: keyset.Destroyed},
+		{name: "disabled_to_enabled", initialK2: keyset.Disabled, targetID: 202, targetStatus: keyset.Enabled, wantK2Status: keyset.Enabled},
+		{name: "destroyed_to_enabled", initialK2: keyset.Destroyed, targetID: 202, targetStatus: keyset.Enabled, wantK2Status: keyset.Enabled},
+		{name: "destroyed_to_disabled", initialK2: keyset.Destroyed, targetID: 202, targetStatus: keyset.Disabled, wantK2Status: keyset.Disabled},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h, err := keyset.NewBuilder(cfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2, keyset.WithStatus(tc.initialK2)).
+				SetStatus(tc.targetID, tc.targetStatus).
+				Build()
+			if err != nil {
+				t.Fatalf("NewBuilder(cfg)...SetStatus(%d, %v).Build() err = %v, want nil", tc.targetID, tc.targetStatus, err)
+			}
+			entry0, err := h.Entry(0)
+			if err != nil {
+				t.Fatalf("h.Entry(0) err = %v, want nil", err)
+			}
+			if entry0.KeyID() != 101 || entry0.KeyStatus() != keyset.Enabled || !entry0.IsPrimary() {
+				t.Errorf("h.Entry(0) = (id=%d, status=%v, primary=%v), want (id=101, status=Enabled, primary=true)",
+					entry0.KeyID(), entry0.KeyStatus(), entry0.IsPrimary())
+			}
+			entry1, err := h.Entry(1)
+			if err != nil {
+				t.Fatalf("h.Entry(1) err = %v, want nil", err)
+			}
+			if entry1.KeyID() != 202 || entry1.KeyStatus() != tc.wantK2Status || entry1.IsPrimary() {
+				t.Errorf("SetStatus(%d, %v) produced h.Entry(1) = (id=%d, status=%v, primary=%v), want (id=202, status=%v, primary=false)",
+					tc.targetID, tc.targetStatus, entry1.KeyID(), entry1.KeyStatus(), entry1.IsPrimary(), tc.wantK2Status)
+			}
+		})
+	}
+}
+
+func TestBuilder_SetStatus_ErrorsAndStickyError(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	_, addNilKeyErr := keyset.NewBuilder(cfg).AddKey(nil).Build()
+	if addNilKeyErr == nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(nil).Build() err = nil, want error")
+	}
+
+	tests := []struct {
+		name   string
+		keyID  uint32
+		status keyset.KeyStatus
+	}{
+		{name: "unknown_id", keyID: 999, status: keyset.Disabled},
+		{name: "primary_disabled", keyID: 101, status: keyset.Disabled},
+		{name: "primary_destroyed", keyID: 101, status: keyset.Destroyed},
+		{name: "primary_unknown", keyID: 101, status: keyset.Unknown},
+		{name: "primary_invalid", keyID: 101, status: keyset.KeyStatus(99)},
+		{name: "non_primary_unknown", keyID: 202, status: keyset.Unknown},
+		{name: "non_primary_invalid", keyID: 202, status: keyset.KeyStatus(99)},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, wantErr := keyset.NewBuilder(cfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2).
+				SetStatus(tc.keyID, tc.status).
+				Build()
+			if wantErr == nil {
+				t.Fatalf("NewBuilder(cfg)...SetStatus(%d, %v).Build() err = nil, want error", tc.keyID, tc.status)
+			}
+			if wantErr.Error() == addNilKeyErr.Error() {
+				t.Fatalf("SetStatus(%d, %v) err = %q matches AddKey(nil) err, want distinct errors", tc.keyID, tc.status, wantErr)
+			}
+
+			keyGenCalls := 0
+			countingCfg := &stubKeyGenConfig{
+				keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+					keyGenCalls++
+					return nil, errors.New("unexpected call to KeyFromParameters")
+				},
+			}
+			_, gotErr := keyset.NewBuilder(countingCfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2).
+				SetStatus(tc.keyID, tc.status).
+				AddNewKeyFromParameters(params).
+				SetStatus(202, keyset.Disabled).
+				AddKey(nil).
+				Build(nil)
+			if keyGenCalls != 0 {
+				t.Errorf("SetStatus(%d, %v).AddNewKeyFromParameters(%v): KeyFromParameters call count = %d, want 0", tc.keyID, tc.status, params, keyGenCalls)
+			}
+			if gotErr == nil {
+				t.Fatalf("chained SetStatus(%d, %v)...Build(nil) err = nil, want %q", tc.keyID, tc.status, wantErr)
+			}
+			if gotErr.Error() != wantErr.Error() {
+				t.Errorf("chained SetStatus(%d, %v)...Build(nil) err = %q, want first error %q", tc.keyID, tc.status, gotErr, wantErr)
+			}
+		})
+	}
+}
+
+func TestBuilder_Delete(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	k3 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 303)
+
+	tests := []struct {
+		name   string
+		status keyset.KeyStatus
+	}{
+		{name: "enabled_non_primary", status: keyset.Enabled},
+		{name: "disabled_non_primary", status: keyset.Disabled},
+		{name: "destroyed_non_primary", status: keyset.Destroyed},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h, err := keyset.NewBuilder(cfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2, keyset.WithStatus(tc.status)).
+				AddKey(k3, keyset.WithStatus(keyset.Disabled)).
+				Delete(202).
+				Build()
+			if err != nil {
+				t.Fatalf("NewBuilder(cfg)...AddKey(k2, WithStatus(%v))...Delete(202).Build() err = %v, want nil", tc.status, err)
+			}
+			if got := h.Len(); got != 2 {
+				t.Fatalf("h.Len() = %d, want 2", got)
+			}
+			wantEntries := []struct {
+				key       key.Key
+				keyID     uint32
+				status    keyset.KeyStatus
+				isPrimary bool
+			}{
+				{key: k1, keyID: 101, status: keyset.Enabled, isPrimary: true},
+				{key: k3, keyID: 303, status: keyset.Disabled, isPrimary: false},
+			}
+			for i, want := range wantEntries {
+				entry, err := h.Entry(i)
+				if err != nil {
+					t.Fatalf("h.Entry(%d) err = %v, want nil", i, err)
+				}
+				if entry.KeyID() != want.keyID || entry.KeyStatus() != want.status || entry.IsPrimary() != want.isPrimary {
+					t.Errorf("h.Entry(%d) = (id=%d, status=%v, primary=%v), want (id=%d, status=%v, primary=%v)",
+						i, entry.KeyID(), entry.KeyStatus(), entry.IsPrimary(), want.keyID, want.status, want.isPrimary)
+				}
+				if !entry.Key().Equal(want.key) {
+					t.Errorf("h.Entry(%d).Key() = %v, want %v", i, entry.Key(), want.key)
+				}
+			}
+		})
+	}
+}
+
+func TestBuilder_Delete_DoesNotReuseKeyID(t *testing.T) {
+	keyGenCalls := 0
+	countingCfg := &stubKeyGenConfig{
+		keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+			keyGenCalls++
+			return nil, errors.New("unexpected call to KeyFromParameters")
+		},
+	}
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	rawKey := mustNewKeytestKey(t, keytest.VariantNoPrefix, equalTestKeyBytes1, 0)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	if _, err := keyset.NewBuilder(countingCfg).
+		AddKey(k1, keyset.AsPrimary()).
+		AddKey(k2).
+		Delete(202).
+		Delete(202).
+		Build(); err == nil {
+		t.Errorf("NewBuilder(countingCfg)...Delete(202).Delete(202).Build() err = nil, want error")
+	}
+	if _, err := keyset.NewBuilder(countingCfg).
+		AddKey(k1, keyset.AsPrimary()).
+		AddKey(k2).
+		Delete(202).
+		AddKey(rawKey, keyset.WithFixedID(202)).
+		Build(); err == nil {
+		t.Errorf("NewBuilder(countingCfg)...Delete(202).AddKey(rawKey, WithFixedID(202)).Build() err = nil, want error")
+	}
+	if _, err := keyset.NewBuilder(countingCfg).
+		AddKey(k1, keyset.AsPrimary()).
+		AddKey(k2).
+		Delete(202).
+		AddNewKeyFromParameters(params, keyset.WithFixedID(202)).
+		Build(); err == nil {
+		t.Errorf("NewBuilder(countingCfg)...Delete(202).AddNewKeyFromParameters(%v, WithFixedID(202)).Build() err = nil, want error", params)
+	}
+	if keyGenCalls != 0 {
+		t.Errorf("Delete(202).AddNewKeyFromParameters(%v, WithFixedID(202)): KeyFromParameters call count = %d, want 0", params, keyGenCalls)
+	}
+}
+
+func TestBuilder_Delete_ErrorsAndStickyError(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	k2 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+
+	_, addNilKeyErr := keyset.NewBuilder(cfg).AddKey(nil).Build()
+	if addNilKeyErr == nil {
+		t.Fatalf("NewBuilder(cfg).AddKey(nil).Build() err = nil, want error")
+	}
+
+	tests := []struct {
+		name  string
+		keyID uint32
+	}{
+		{name: "unknown_id", keyID: 999},
+		{name: "primary_key", keyID: 101},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, wantErr := keyset.NewBuilder(cfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2, keyset.WithStatus(keyset.Disabled)).
+				Delete(tc.keyID).
+				Build()
+			if wantErr == nil {
+				t.Fatalf("NewBuilder(cfg)...Delete(%d).Build() err = nil, want error", tc.keyID)
+			}
+			if wantErr.Error() == addNilKeyErr.Error() {
+				t.Fatalf("Delete(%d) err = %q matches AddKey(nil) err, want distinct errors", tc.keyID, wantErr)
+			}
+
+			keyGenCalls := 0
+			countingCfg := &stubKeyGenConfig{
+				keyFromParameters: func(key.Parameters, uint32) (key.Key, error) {
+					keyGenCalls++
+					return nil, errors.New("unexpected call to KeyFromParameters")
+				},
+			}
+			_, gotErr := keyset.NewBuilder(countingCfg).
+				AddKey(k1, keyset.AsPrimary()).
+				AddKey(k2, keyset.WithStatus(keyset.Disabled)).
+				Delete(tc.keyID).
+				AddNewKeyFromParameters(params).
+				Delete(202).
+				AddKey(nil).
+				Build(nil)
+			if keyGenCalls != 0 {
+				t.Errorf("Delete(%d).AddNewKeyFromParameters(%v): KeyFromParameters call count = %d, want 0", tc.keyID, params, keyGenCalls)
+			}
+			if gotErr == nil {
+				t.Fatalf("chained Delete(%d)...Build(nil) err = nil, want %q", tc.keyID, wantErr)
+			}
+			if gotErr.Error() != wantErr.Error() {
+				t.Errorf("chained Delete(%d)...Build(nil) err = %q, want first error %q", tc.keyID, gotErr, wantErr)
+			}
+		})
+	}
+}
+
+func TestBuilder_Delete_EmptyBuilderFails(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	k1 := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+
+	_, wantErr := keyset.NewBuilder(cfg).Delete(101).Build()
+	if wantErr == nil {
+		t.Fatalf("empty NewBuilder(cfg).Delete(101).Build() err = nil, want error")
+	}
+	_, gotErr := keyset.NewBuilder(cfg).Delete(101).AddKey(k1, keyset.AsPrimary()).Build()
+	if gotErr == nil {
+		t.Fatalf("empty NewBuilder(cfg).Delete(101).AddKey(k1, AsPrimary()).Build() err = nil, want %q", wantErr)
+	}
+	if gotErr.Error() != wantErr.Error() {
+		t.Errorf("empty NewBuilder(cfg).Delete(101).AddKey(k1, AsPrimary()).Build() err = %q, want %q", gotErr, wantErr)
+	}
+}
+
+func TestBuilder_RotationWorkflow(t *testing.T) {
+	cfg := mustNewKeyGenTestConfig(t)
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+	oldestKey := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 101)
+	olderKey := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes2, 202)
+	oldKey := mustNewKeytestKey(t, keytest.VariantTink, equalTestKeyBytes1, 303)
+
+	h0, err := keyset.NewBuilder(cfg).
+		AddKey(oldestKey, keyset.WithStatus(keyset.Destroyed)).
+		AddKey(olderKey, keyset.WithStatus(keyset.Disabled)).
+		AddKey(oldKey, keyset.AsPrimary()).
+		Build()
+	if err != nil {
+		t.Fatalf("initial NewBuilder(cfg)...Build() err = %v, want nil", err)
+	}
+
+	// Step 1: Add a new enabled non-primary key and read its assigned ID.
+	h1, err := keyset.NewBuilderFromHandle(h0, cfg).
+		AddNewKeyFromParameters(params).
+		Build()
+	if err != nil {
+		t.Fatalf("step 1 NewBuilderFromHandle(h0, cfg).AddNewKeyFromParameters(%v).Build() err = %v, want nil", params, err)
+	}
+	if got := h1.Len(); got != 4 {
+		t.Fatalf("step 1 h1.Len() = %d, want 4", got)
+	}
+	newEntry, err := h1.Entry(h1.Len() - 1)
+	if err != nil {
+		t.Fatalf("step 1 h1.Entry(%d) err = %v, want nil", h1.Len()-1, err)
+	}
+	newID := newEntry.KeyID()
+	if newEntry.KeyStatus() != keyset.Enabled || newEntry.IsPrimary() {
+		t.Errorf("step 1 newEntry = (status=%v, primary=%v), want (status=Enabled, primary=false)",
+			newEntry.KeyStatus(), newEntry.IsPrimary())
+	}
+
+	// Step 2: Promote the new key, demote/retire old keys, and delete the oldest key.
+	h2, err := keyset.NewBuilderFromHandle(h1, cfg).
+		SetPrimary(newID).
+		SetStatus(303, keyset.Disabled).
+		SetStatus(202, keyset.Destroyed).
+		Delete(101).
+		Build()
+	if err != nil {
+		t.Fatalf("step 2 NewBuilderFromHandle(h1, cfg).SetPrimary(%d).SetStatus(303, Disabled).SetStatus(202, Destroyed).Delete(101).Build() err = %v, want nil", newID, err)
+	}
+
+	if got := h2.Len(); got != 3 {
+		t.Fatalf("step 2 h2.Len() = %d, want 3", got)
+	}
+	wantRetained := []struct {
+		key    key.Key
+		keyID  uint32
+		status keyset.KeyStatus
+	}{
+		{key: olderKey, keyID: 202, status: keyset.Destroyed},
+		{key: oldKey, keyID: 303, status: keyset.Disabled},
+	}
+	for i, want := range wantRetained {
+		entry, err := h2.Entry(i)
+		if err != nil {
+			t.Fatalf("step 2 h2.Entry(%d) err = %v, want nil", i, err)
+		}
+		if entry.KeyID() != want.keyID || entry.KeyStatus() != want.status || entry.IsPrimary() {
+			t.Errorf("step 2 h2.Entry(%d) = (id=%d, status=%v, primary=%v), want (id=%d, status=%v, primary=false)",
+				i, entry.KeyID(), entry.KeyStatus(), entry.IsPrimary(), want.keyID, want.status)
+		}
+		if !entry.Key().Equal(want.key) {
+			t.Errorf("step 2 h2.Entry(%d).Key() = %v, want %v", i, entry.Key(), want.key)
+		}
+	}
+	primary, err := h2.Primary()
+	if err != nil {
+		t.Fatalf("step 2 h2.Primary() err = %v, want nil", err)
+	}
+	if primary.KeyID() != newID || primary.KeyStatus() != keyset.Enabled || !primary.IsPrimary() {
+		t.Errorf("step 2 h2.Primary() = (id=%d, status=%v, primary=%v), want (id=%d, status=Enabled, primary=true)",
+			primary.KeyID(), primary.KeyStatus(), primary.IsPrimary(), newID)
+	}
+	if !primary.Key().Equal(newEntry.Key()) {
+		t.Errorf("step 2 h2.Primary().Key() = %v, want %v", primary.Key(), newEntry.Key())
+	}
+	if !primary.Key().Parameters().Equal(params) {
+		t.Errorf("step 2 h2.Primary().Key().Parameters() = %v, want %v", primary.Key().Parameters(), params)
+	}
+	if idReq, hasIDReq := primary.Key().IDRequirement(); !hasIDReq || idReq != newID {
+		t.Errorf("step 2 h2.Primary().Key().IDRequirement() = (%d, %v), want (%d, true)", idReq, hasIDReq, newID)
+	}
+	if primary.Key().Equal(oldKey) {
+		t.Errorf("step 2 h2.Primary().Key().Equal(oldKey) = true, want false")
+	}
+}

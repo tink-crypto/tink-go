@@ -16,6 +16,7 @@ package keyset
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -23,10 +24,11 @@ import (
 
 // Builder is used to build a [Handle].
 //
-// A Builder must be created with [NewBuilder]. [NewBuilder] and mutating
-// methods return *Builder for chaining. If an error occurs, the Builder
-// records the first error, skips subsequent operations, and returns that error
-// from [Builder.Build]. A failed Builder should be discarded.
+// A Builder must be created with [NewBuilder] or [NewBuilderFromHandle].
+// Constructors and mutating methods return *Builder for chaining. If an error
+// occurs, the Builder records the first error, skips subsequent operations, and
+// returns that error from [Builder.Build]. A failed Builder should be
+// discarded.
 //
 // Builder is not safe for concurrent use.
 type Builder struct {
@@ -47,6 +49,30 @@ func NewBuilder(c KeyGenConfig) *Builder {
 	return &Builder{
 		keyGenConfig: c,
 		idGenerator:  newIDGenerator(),
+	}
+}
+
+// NewBuilderFromHandle creates a new [Builder] initialized with the entries of
+// h and using the given [KeyGenConfig].
+//
+// If h or c is nil, the returned [Builder] records an error that is returned by
+// [Builder.Build].
+func NewBuilderFromHandle(h *Handle, c KeyGenConfig) *Builder {
+	if h == nil {
+		return &Builder{err: fmt.Errorf("keyset.NewBuilderFromHandle: nil handle")}
+	}
+	if c == nil {
+		return &Builder{err: fmt.Errorf("keyset.NewBuilderFromHandle: nil KeyGenConfig")}
+	}
+	entries := fromKeysetEntries(h.entries)
+	idg := newIDGenerator()
+	for _, e := range entries {
+		idg.setUsed(e.fixedID)
+	}
+	return &Builder{
+		keyGenConfig: c,
+		entries:      entries,
+		idGenerator:  idg,
 	}
 }
 
@@ -133,11 +159,89 @@ func (b *Builder) AddKey(k key.Key, opts ...KeyOpts) *Builder {
 	return b
 }
 
+// SetPrimary sets the key with the given keyID as the primary key. The primary
+// flag moves from the previous primary key, if any, which keeps its status (for
+// example, stays [Enabled]).
+//
+// If keyID is not found or the key is not [Enabled], the error is recorded on
+// the [Builder] and returned by [Builder.Build]. If the [Builder] already has
+// an error, this method is a no-op and returns b.
+func (b *Builder) SetPrimary(keyID uint32) *Builder {
+	if b.err != nil {
+		return b
+	}
+	e, _, err := b.findEntry(keyID)
+	if err != nil {
+		b.err = err
+		return b
+	}
+	if e.status != Enabled {
+		b.err = fmt.Errorf("keyset.Builder: primary key must be enabled")
+		return b
+	}
+	for _, other := range b.entries {
+		other.isPrimary = false
+	}
+	e.isPrimary = true
+	return b
+}
+
+// SetStatus sets the status of the key with the given keyID.
+//
+// If s is not a valid status, keyID is not found, or the key is the primary key
+// and s is not [Enabled], the error is recorded on the [Builder] and returned
+// by [Builder.Build]. If the [Builder] already has an error, this method is a
+// no-op and returns b.
+func (b *Builder) SetStatus(keyID uint32, s KeyStatus) *Builder {
+	if b.err != nil {
+		return b
+	}
+	if err := validateKeyStatus(s); err != nil {
+		b.err = err
+		return b
+	}
+	e, _, err := b.findEntry(keyID)
+	if err != nil {
+		b.err = err
+		return b
+	}
+	if e.isPrimary && s != Enabled {
+		b.err = fmt.Errorf("keyset.Builder: primary key must be enabled")
+		return b
+	}
+	e.status = s
+	return b
+}
+
+// Delete deletes the key with the given keyID from the [Builder].
+//
+// The ID of a deleted key is not reused for new keys added to this [Builder].
+// If keyID is not found or the key is the primary key, the error is recorded on
+// the [Builder] and returned by [Builder.Build]. If the [Builder] already has
+// an error, this method is a no-op and returns b.
+func (b *Builder) Delete(keyID uint32) *Builder {
+	if b.err != nil {
+		return b
+	}
+	e, i, err := b.findEntry(keyID)
+	if err != nil {
+		b.err = err
+		return b
+	}
+	if e.isPrimary {
+		b.err = fmt.Errorf("keyset.Builder: cannot delete the primary key")
+		return b
+	}
+	b.entries = slices.Delete(b.entries, i, i+1)
+	return b
+}
+
 // Build creates a new [Handle] from the [Builder] with the given options.
 //
-// Returns any error recorded by [NewBuilder] or previous mutating methods, or
-// an error if the [Builder] is empty, if there is not exactly one primary key,
-// if the primary key is not enabled, or if opts are invalid.
+// Returns any error recorded by [NewBuilder], [NewBuilderFromHandle], or
+// previous mutating methods, or an error if the [Builder] is empty, if there is
+// not exactly one primary key, if the primary key is not enabled, or if opts
+// are invalid.
 func (b *Builder) Build(opts ...Option) (*Handle, error) {
 	if b.err != nil {
 		return nil, b.err
@@ -147,6 +251,16 @@ func (b *Builder) Build(opts ...Option) (*Handle, error) {
 		entries[i] = newUnmonitoredEntry(e.key, e.isPrimary, e.fixedID, e.status)
 	}
 	return newFromEntries(entries, opts...)
+}
+
+func (b *Builder) findEntry(keyID uint32) (*entry, int, error) {
+	i := slices.IndexFunc(b.entries, func(e *entry) bool {
+		return e.fixedID == keyID
+	})
+	if i == -1 {
+		return nil, -1, fmt.Errorf("keyset.Builder: key with ID %d not found", keyID)
+	}
+	return b.entries[i], i, nil
 }
 
 func (b *Builder) keyIDForEntry(e *entry) (uint32, error) {
