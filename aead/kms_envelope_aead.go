@@ -19,8 +19,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"reflect"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -110,25 +113,65 @@ func NewKMSEnvelopeAEAD2(dekTemplate *tinkpb.KeyTemplate, keyEncryptionAEAD tink
 	}
 }
 
+// newDEK generates a new serialized symmetric DEK for template.
+//
+// template must be a non-nil key template for a supported Tink AEAD key type.
+// DEKs always use RAW output prefix regardless of template's output prefix type.
 func newDEK(template *tinkpb.KeyTemplate) ([]byte, error) {
-	dekKeyData, err := registry.NewKeyData(template)
+	params, err := protoserialization.ParseParameters(&tinkpb.KeyTemplate{
+		TypeUrl:          template.GetTypeUrl(),
+		Value:            template.GetValue(),
+		OutputPrefixType: tinkpb.OutputPrefixType_RAW,
+	})
 	if err != nil {
 		return nil, err
 	}
-	return dekKeyData.GetValue(), nil
+	k, err := keygenregistry.CreateKey(params, 0)
+	if err != nil {
+		return nil, err
+	}
+	keySerialization, err := protoserialization.SerializeKey(k)
+	if err != nil {
+		return nil, err
+	}
+	return keySerialization.KeyData().GetValue(), nil
+}
+
+// dekPrimitive instantiates a RAW [tink.AEAD] primitive from dekTypeURL and dek.
+//
+// dekTypeURL must be a supported Tink AEAD key type URL and dek must be a
+// non-empty serialized symmetric key matching dekTypeURL.
+func dekPrimitive(dekTypeURL string, dek []byte) (tink.AEAD, error) {
+	keySerialization, err := protoserialization.NewKeySerialization(&tinkpb.KeyData{
+		TypeUrl:         dekTypeURL,
+		Value:           dek,
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	}, tinkpb.OutputPrefixType_RAW, 0)
+	if err != nil {
+		return nil, err
+	}
+	k, err := protoserialization.ParseKey(keySerialization)
+	if err != nil {
+		return nil, err
+	}
+	p, err := primitiveregistry.PrimitiveFromKey(k, reflect.TypeFor[tink.AEAD]())
+	if err != nil {
+		return nil, err
+	}
+	dekAEAD, ok := p.(tink.AEAD)
+	if !ok {
+		return nil, errors.New("failed to convert AEAD primitive")
+	}
+	return dekAEAD, nil
 }
 
 func encryptDataAndSerializeEnvelope(dekTypeURL string, dek, encryptedDEK []byte, plaintext, associatedData []byte) ([]byte, error) {
 	if len(encryptedDEK) == 0 {
 		return nil, errors.New("encrypted dek is empty")
 	}
-	p, err := registry.Primitive(dekTypeURL, dek)
+	dekAEAD, err := dekPrimitive(dekTypeURL, dek)
 	if err != nil {
-		return nil, err
-	}
-	dekAEAD, ok := p.(tink.AEAD)
-	if !ok {
-		return nil, errors.New("kms_envelope_aead: failed to convert AEAD primitive")
+		return nil, fmt.Errorf("kms_envelope_aead: %v", err)
 	}
 
 	payload, err := dekAEAD.Encrypt(plaintext, associatedData)
@@ -184,13 +227,9 @@ func parseEnvelope(ciphertext []byte) ([]byte, []byte, error) {
 
 func decryptDataWithDEK(dekTypeURL string, dek []byte, payload, associatedData []byte) ([]byte, error) {
 	// Get an AEAD primitive corresponding to the DEK.
-	p, err := registry.Primitive(dekTypeURL, dek)
+	dekAEAD, err := dekPrimitive(dekTypeURL, dek)
 	if err != nil {
-		return nil, fmt.Errorf("kms_envelope_aead: %s", err)
-	}
-	dekAEAD, ok := p.(tink.AEAD)
-	if !ok {
-		return nil, errors.New("kms_envelope_aead: failed to convert AEAD primitive")
+		return nil, fmt.Errorf("kms_envelope_aead: %v", err)
 	}
 
 	return dekAEAD.Decrypt(payload, associatedData)
