@@ -171,6 +171,104 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	}
 }
 
+func TestRegisterKeyCreator(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := aesgcmsiv.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("aesgcmsiv.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := aesgcmsiv.NewParameters(32, aesgcmsiv.VariantTink)
+	if err != nil {
+		t.Fatalf("aesgcmsiv.NewParameters(%v, %v) err = %v, want nil", 32, aesgcmsiv.VariantTink, err)
+	}
+	const idReq uint32 = 0x1234
+	k, err := c.KeyFromParameters(params, idReq, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) err = %v, want nil", params, idReq, err)
+	}
+	gotKey, ok := k.(*aesgcmsiv.Key)
+	if !ok {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) = %T, want *aesgcmsiv.Key", params, idReq, k)
+	}
+	if !gotKey.Parameters().Equal(params) {
+		t.Errorf("gotKey.Parameters().Equal(%v) = false, want true", params)
+	}
+	if gotID, gotReq := gotKey.IDRequirement(); gotID != idReq || !gotReq {
+		t.Errorf("gotKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotReq, idReq)
+	}
+	if gotKey.KeyBytes().Len() != 32 {
+		t.Errorf("gotKey.KeyBytes().Len() = %d, want 32", gotKey.KeyBytes().Len())
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	if err := aesgcmsiv.RegisterKeyCreator(nil, internalapi.Token{}); err == nil {
+		t.Errorf("aesgcmsiv.RegisterKeyCreator(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := aesgcmsiv.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first aesgcmsiv.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := aesgcmsiv.RegisterKeyCreator(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate aesgcmsiv.RegisterKeyCreator(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := aesgcmsiv.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("aesgcmsiv.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := aesgcmsiv.NewParameters(32, aesgcmsiv.VariantTink)
+	if err != nil {
+		t.Fatalf("aesgcmsiv.NewParameters(%v, %v) err = %v, want nil", 32, aesgcmsiv.VariantTink, err)
+	}
+	k, err := aesgcmsiv.NewKey(secretdata.NewBytesFromData(make([]byte, 32), insecuresecretdataaccess.Token{}), 0x1234, params)
+	if err != nil {
+		t.Fatalf("aesgcmsiv.NewKey() err = %v, want nil", err)
+	}
+
+	serializedKey, err := c.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeKey(k, internalapi.Token{}) err = %v, want nil", err)
+	}
+	parsedKey, err := c.ParseKey(serializedKey, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseKey(serializedKey, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedKey.Equal(k) {
+		t.Errorf("parsedKey.Equal(k) = false, want true")
+	}
+
+	serializedParams, err := c.SerializeParameters(params, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(%v, internalapi.Token{}) err = %v, want nil", params, err)
+	}
+	parsedParams, err := c.ParseParameters(serializedParams, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseParameters(serializedParams, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedParams.Equal(params) {
+		t.Errorf("parsedParams.Equal(%v) = false, want true", params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	if err := aesgcmsiv.RegisterProtoSerialization(nil, internalapi.Token{}); err == nil {
+		t.Errorf("aesgcmsiv.RegisterProtoSerialization(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := aesgcmsiv.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first aesgcmsiv.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := aesgcmsiv.RegisterProtoSerialization(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate aesgcmsiv.RegisterProtoSerialization(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
 func mustDecodeHex(t *testing.T, hexStr string) []byte {
 	t.Helper()
 	x, err := hex.DecodeString(hexStr)

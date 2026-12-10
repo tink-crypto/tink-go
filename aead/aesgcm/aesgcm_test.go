@@ -344,6 +344,117 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	}
 }
 
+func TestRegisterKeyCreator(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := aesgcm.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("aesgcm.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	opts := aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		IVSizeInBytes:  12,
+		TagSizeInBytes: 16,
+		Variant:        aesgcm.VariantTink,
+	}
+	params, err := aesgcm.NewParameters(opts)
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", opts, err)
+	}
+	const idReq uint32 = 0x1234
+	k, err := c.KeyFromParameters(params, idReq, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) err = %v, want nil", params, idReq, err)
+	}
+	gotKey, ok := k.(*aesgcm.Key)
+	if !ok {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) = %T, want *aesgcm.Key", params, idReq, k)
+	}
+	if !gotKey.Parameters().Equal(params) {
+		t.Errorf("gotKey.Parameters().Equal(%v) = false, want true", params)
+	}
+	if gotID, gotReq := gotKey.IDRequirement(); gotID != idReq || !gotReq {
+		t.Errorf("gotKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotReq, idReq)
+	}
+	if gotKey.KeyBytes().Len() != opts.KeySizeInBytes {
+		t.Errorf("gotKey.KeyBytes().Len() = %d, want %d", gotKey.KeyBytes().Len(), opts.KeySizeInBytes)
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	if err := aesgcm.RegisterKeyCreator(nil, internalapi.Token{}); err == nil {
+		t.Errorf("aesgcm.RegisterKeyCreator(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := aesgcm.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first aesgcm.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := aesgcm.RegisterKeyCreator(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate aesgcm.RegisterKeyCreator(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := aesgcm.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("aesgcm.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	opts := aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		IVSizeInBytes:  12,
+		TagSizeInBytes: 16,
+		Variant:        aesgcm.VariantTink,
+	}
+	params, err := aesgcm.NewParameters(opts)
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters(%v) err = %v, want nil", opts, err)
+	}
+	keyBytes := mustDecodeHex(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	k, err := aesgcm.NewKey(secretdata.NewBytesFromData(keyBytes, insecuresecretdataaccess.Token{}), 0x1234, params)
+	if err != nil {
+		t.Fatalf("aesgcm.NewKey() err = %v, want nil", err)
+	}
+
+	serializedKey, err := c.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeKey(k, internalapi.Token{}) err = %v, want nil", err)
+	}
+	parsedKey, err := c.ParseKey(serializedKey, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseKey(serializedKey, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedKey.Equal(k) {
+		t.Errorf("parsedKey.Equal(k) = false, want true")
+	}
+
+	serializedParams, err := c.SerializeParameters(params, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(%v, internalapi.Token{}) err = %v, want nil", params, err)
+	}
+	parsedParams, err := c.ParseParameters(serializedParams, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseParameters(serializedParams, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedParams.Equal(params) {
+		t.Errorf("parsedParams.Equal(%v) = false, want true", params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	if err := aesgcm.RegisterProtoSerialization(nil, internalapi.Token{}); err == nil {
+		t.Errorf("aesgcm.RegisterProtoSerialization(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := aesgcm.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first aesgcm.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := aesgcm.RegisterProtoSerialization(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate aesgcm.RegisterProtoSerialization(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
 func TestGetKeyManager(t *testing.T) {
 	keyBytes := mustDecodeHex(t, "51e4bf2bad92b7aff1a4bc05550ba81df4b96fabf41c12c7b00e60e48db7e152")
 	ciphertext := mustDecodeHex(t, "4f07afedfdc3b6c2361823d3cf332a12fdee800b602e8d7c4799d62c140c9bb834876b09")
