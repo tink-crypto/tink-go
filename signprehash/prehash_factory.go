@@ -17,7 +17,6 @@ package signprehash
 import (
 	"fmt"
 
-	"github.com/tink-crypto/tink-go/v2/internal/config/signprehashconfig"
 	"github.com/tink-crypto/tink-go/v2/internal/factoryutil"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -60,8 +59,7 @@ func NewPrehashWithConfig(handle *keyset.Handle, config keyset.PrimitivesConfig)
 
 // NewPrehash returns a [tink.Prehash] primitive from the given keyset handle.
 func NewPrehash(handle *keyset.Handle) (tink.Prehash, error) {
-	cfg := signprehashconfig.V0()
-	return NewPrehashWithConfig(handle, &cfg)
+	return NewPrehashWithConfig(handle, mldsaConfig())
 }
 
 type wrappedPrehash struct {

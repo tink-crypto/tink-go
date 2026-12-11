@@ -12,26 +12,22 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package signprehashconfig provides registry configuration for signprehash primitives.
-package signprehashconfig
+package signprehash
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
-	mldsa "github.com/tink-crypto/tink-go/v2/signprehash/mldsa"
+	"github.com/tink-crypto/tink-go/v2/signprehash/mldsa"
 )
 
-var configV0 = mustCreateConfigV0()
-
-func mustCreateConfigV0() config.Config {
-	builder := config.NewBuilder()
-	if err := mldsa.RegisterPrimitiveConstructor(builder, internalapi.Token{}); err != nil {
-		panic(fmt.Sprintf("mustCreateConfigV0() failed: %v", err))
+var mldsaConfig = sync.OnceValue(func() *config.Config {
+	b := config.NewBuilder()
+	if err := mldsa.RegisterPrimitiveConstructor(b, internalapi.Token{}); err != nil {
+		panic(fmt.Sprintf("signprehash: failed to register ML-DSA prehash primitive constructor: %v", err))
 	}
-	return builder.Build()
-}
-
-// V0 returns a config that includes primitive constructors for signprehash primitives.
-func V0() config.Config { return configV0 }
+	cfg := b.Build()
+	return &cfg
+})
