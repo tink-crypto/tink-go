@@ -128,8 +128,26 @@ func TestParametersSerializer(t *testing.T) {
 				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
 			},
 		},
+		{
+			params: mustCreateParametersFromOpts(t, jwtrsassapkcs1.ParametersOpts{
+				KidStrategy:       jwtrsassapkcs1.Base64EncodedKeyIDAsKID,
+				Algorithm:         jwtrsassapkcs1.RS256,
+				ModulusSizeInBits: 2048,
+				PublicExponent:    65539,
+			}),
+			wantKt: &tinkpb.KeyTemplate{
+				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtRsaSsaPkcs1PrivateKey",
+				Value: mustMarshal(t, &jwtrsapb.JwtRsaSsaPkcs1KeyFormat{
+					Algorithm:         jwtrsapb.JwtRsaSsaPkcs1Algorithm_RS256,
+					ModulusSizeInBits: 2048,
+					PublicExponent:    []byte{0x01, 0x00, 0x03},
+					Version:           0,
+				}),
+				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+			},
+		},
 	} {
-		t.Run(fmt.Sprintf("%v_%v", tc.params.KIDStrategy(), tc.params.Algorithm()), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%v_%v_%v", tc.params.KIDStrategy(), tc.params.Algorithm(), tc.params.PublicExponent()), func(t *testing.T) {
 			got, err := protoserialization.SerializeParameters(tc.params)
 			if err != nil {
 				t.Fatalf("protoserialization.SerializeParameters(%v) err = %v, want nil", tc.params, err)
@@ -232,8 +250,26 @@ func TestParametersParser(t *testing.T) {
 				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
 			},
 		},
+		{
+			wantParams: mustCreateParametersFromOpts(t, jwtrsassapkcs1.ParametersOpts{
+				KidStrategy:       jwtrsassapkcs1.Base64EncodedKeyIDAsKID,
+				Algorithm:         jwtrsassapkcs1.RS256,
+				ModulusSizeInBits: 2048,
+				PublicExponent:    65539,
+			}),
+			kt: &tinkpb.KeyTemplate{
+				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtRsaSsaPkcs1PrivateKey",
+				Value: mustMarshal(t, &jwtrsapb.JwtRsaSsaPkcs1KeyFormat{
+					Algorithm:         jwtrsapb.JwtRsaSsaPkcs1Algorithm_RS256,
+					ModulusSizeInBits: 2048,
+					PublicExponent:    []byte{0x01, 0x00, 0x03},
+					Version:           0,
+				}),
+				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+			},
+		},
 	} {
-		t.Run(fmt.Sprintf("%v_%v", tc.wantParams.Algorithm(), tc.kt.GetOutputPrefixType()), func(t *testing.T) {
+		t.Run(fmt.Sprintf("%v_%v_%v", tc.wantParams.Algorithm(), tc.kt.GetOutputPrefixType(), tc.wantParams.PublicExponent()), func(t *testing.T) {
 			got, err := protoserialization.ParseParameters(tc.kt)
 			if err != nil {
 				t.Fatalf("protoserialization.ParseParameters(%v) err = %v, want nil", tc.kt, err)

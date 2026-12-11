@@ -102,7 +102,7 @@ func (s *parametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate,
 	keyFormat := &jwtrsapb.JwtRsaSsaPssKeyFormat{
 		Algorithm:         algorithmToProto(params.Algorithm()),
 		ModulusSizeInBits: uint32(params.ModulusSizeInBits()),
-		PublicExponent:    []byte{0x01, 0x00, 0x01}, // F4
+		PublicExponent:    new(big.Int).SetInt64(int64(params.PublicExponent())).Bytes(),
 		Version:           0,
 	}
 	serializedKeyFormat, err := proto.Marshal(keyFormat)
