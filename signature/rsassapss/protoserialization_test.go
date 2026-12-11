@@ -1340,14 +1340,25 @@ func TestSerializeParametersFailsWithWrongParameters(t *testing.T) {
 			parameters: nil,
 		},
 		{
+			name:       "typed_nil",
+			parameters: (*Parameters)(nil),
+		},
+		{
 			name:       "wrong type",
 			parameters: &testParams{},
+		},
+		{
+			name:       "salt_length_zero",
+			parameters: mustCreateParameters(t, 2048, SHA256, f4, 0, VariantTink),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			serializer := &parametersSerializer{}
 			if _, err := serializer.Serialize(tc.parameters); err == nil {
 				t.Errorf("serializer.Serialize(%v) err = nil, want error", tc.parameters)
+			}
+			if _, err := protoserialization.SerializeParameters(tc.parameters); err == nil {
+				t.Errorf("protoserialization.SerializeParameters(%v) err = nil, want error", tc.parameters)
 			}
 		})
 	}
@@ -1878,6 +1889,10 @@ func TestParseParametersFails(t *testing.T) {
 		keyTemplate *tinkpb.KeyTemplate
 	}{
 		{
+			name:        "nil_key_template",
+			keyTemplate: nil,
+		},
+		{
 			name: "invalid output prefix type",
 			keyTemplate: mustCreateKeyTemplate(t, tinkpb.OutputPrefixType_UNKNOWN_PREFIX, &rsassapsspb.RsaSsaPssKeyFormat{
 				Params: &rsassapsspb.RsaSsaPssParams{
@@ -1926,6 +1941,18 @@ func TestParseParametersFails(t *testing.T) {
 			}),
 		},
 		{
+			name: "salt_length_zero",
+			keyTemplate: mustCreateKeyTemplate(t, tinkpb.OutputPrefixType_TINK, &rsassapsspb.RsaSsaPssKeyFormat{
+				Params: &rsassapsspb.RsaSsaPssParams{
+					Mgf1Hash:   commonpb.HashType_SHA256,
+					SigHash:    commonpb.HashType_SHA256,
+					SaltLength: 0,
+				},
+				ModulusSizeInBits: 2048,
+				PublicExponent:    new(big.Int).SetUint64(uint64(f4)).Bytes(),
+			}),
+		},
+		{
 			name: "negative salt length",
 			keyTemplate: mustCreateKeyTemplate(t, tinkpb.OutputPrefixType_TINK, &rsassapsspb.RsaSsaPssKeyFormat{
 				Params: &rsassapsspb.RsaSsaPssParams{
@@ -1953,6 +1980,10 @@ func TestParseParametersFails(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := protoserialization.ParseParameters(tc.keyTemplate); err == nil {
 				t.Errorf("protoserialization.ParseParameters(%v) err = nil, want error", tc.keyTemplate)
+			}
+			parser := &parametersParser{}
+			if _, err := parser.Parse(tc.keyTemplate); err == nil {
+				t.Errorf("parser.Parse(%v) err = nil, want error", tc.keyTemplate)
 			}
 		})
 	}

@@ -391,6 +391,12 @@ func (s *parametersSerializer) Serialize(parameters key.Parameters) (*tinkpb.Key
 	if !ok {
 		return nil, fmt.Errorf("invalid parameters type: got %T, want *rsassapss.Parameters", parameters)
 	}
+	if rsaSsaPssParameters == nil {
+		return nil, fmt.Errorf("parameters is nil")
+	}
+	if rsaSsaPssParameters.SaltLengthBytes() == 0 {
+		return nil, fmt.Errorf("salt length zero cannot be serialized")
+	}
 	outputPrefixType, err := protoOutputPrefixTypeFromVariant(rsaSsaPssParameters.Variant())
 	if err != nil {
 		return nil, err
@@ -428,6 +434,9 @@ type parametersParser struct{}
 var _ protoserialization.ParametersParser = (*parametersParser)(nil)
 
 func (s *parametersParser) Parse(keyTemplate *tinkpb.KeyTemplate) (key.Parameters, error) {
+	if keyTemplate == nil {
+		return nil, fmt.Errorf("key template is nil")
+	}
 	if keyTemplate.GetTypeUrl() != signerTypeURL {
 		return nil, fmt.Errorf("invalid type URL: got %q, want %q", keyTemplate.GetTypeUrl(), signerTypeURL)
 	}
@@ -439,5 +448,8 @@ func (s *parametersParser) Parse(keyTemplate *tinkpb.KeyTemplate) (key.Parameter
 	signHash := format.GetParams().GetSigHash()
 	mgf1Hash := format.GetParams().GetMgf1Hash()
 	saltLength := int(format.GetParams().GetSaltLength())
+	if saltLength == 0 {
+		return nil, fmt.Errorf("salt length zero cannot be parsed")
+	}
 	return parseParameters(signHash, mgf1Hash, keyTemplate.GetOutputPrefixType(), int(format.GetModulusSizeInBits()), exponent, saltLength)
 }
