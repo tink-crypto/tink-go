@@ -51,14 +51,33 @@ func protoOutputPrefixTypeFromVariant(variant Variant) (tinkpb.OutputPrefixType,
 	}
 }
 
+func validateParameters(params *Parameters) error {
+	if params == nil {
+		return fmt.Errorf("parameters is nil")
+	}
+	if params.IVSizeInBytes() != ivSize {
+		return fmt.Errorf("unsupported IV size for proto serialization: got %d, want %d", params.IVSizeInBytes(), ivSize)
+	}
+	if params.TagSizeInBytes() != tagSize {
+		return fmt.Errorf("unsupported tag size for proto serialization: got %d, want %d", params.TagSizeInBytes(), tagSize)
+	}
+	return nil
+}
+
 func (s *keySerializer) SerializeKey(key key.Key) (*protoserialization.KeySerialization, error) {
 	actualKey, ok := key.(*Key)
 	if !ok {
 		return nil, fmt.Errorf("key is not a Key")
 	}
+	if actualKey == nil {
+		return nil, fmt.Errorf("key is nil")
+	}
 	actualParameters, ok := actualKey.Parameters().(*Parameters)
 	if !ok {
 		return nil, fmt.Errorf("key parameters is not a Parameters")
+	}
+	if err := validateParameters(actualParameters); err != nil {
+		return nil, err
 	}
 	outputPrefixType, err := protoOutputPrefixTypeFromVariant(actualParameters.Variant())
 	if err != nil {
@@ -147,6 +166,9 @@ func (s *parametersSerializer) Serialize(parameters key.Parameters) (*tinkpb.Key
 	actualParameters, ok := parameters.(*Parameters)
 	if !ok {
 		return nil, fmt.Errorf("invalid parameters type: got %T, want *aesgcm.Parameters", parameters)
+	}
+	if err := validateParameters(actualParameters); err != nil {
+		return nil, err
 	}
 	outputPrefixType, err := protoOutputPrefixTypeFromVariant(actualParameters.Variant())
 	if err != nil {

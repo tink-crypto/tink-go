@@ -253,7 +253,28 @@ func (k *testKey) Equal(other key.Key) bool {
 
 func (k *testKey) IDRequirement() (uint32, bool) { return k.id, k.params.HasIDRequirement() }
 
+func mustCreateParameters(t *testing.T, opts ParametersOpts) *Parameters {
+	t.Helper()
+	params, err := NewParameters(opts)
+	if err != nil {
+		t.Fatalf("NewParameters(%v) err = %v, want nil", opts, err)
+	}
+	return params
+}
+
+func mustCreateKey(t *testing.T, keyBytes []byte, idRequirement uint32, opts ParametersOpts) *Key {
+	t.Helper()
+	params := mustCreateParameters(t, opts)
+	keyMaterial := secretdata.NewBytesFromData(keyBytes, insecuresecretdataaccess.Token{})
+	k, err := NewKey(keyMaterial, idRequirement, params)
+	if err != nil {
+		t.Fatalf("NewKey(keyMaterial, %v, %v) err = %v, want nil", idRequirement, params, err)
+	}
+	return k
+}
+
 func TestSerializeKeyFails(t *testing.T) {
+	keyBytes := []byte("1234567890123456")
 	for _, tc := range []struct {
 		name string
 		key  key.Key
@@ -266,12 +287,40 @@ func TestSerializeKeyFails(t *testing.T) {
 			name: "key is not an AES GCM key",
 			key:  &testKey{},
 		},
+		{
+			name: "typed_nil_key",
+			key:  (*Key)(nil),
+		},
+		{
+			name: "nil_parameters",
+			key:  &Key{},
+		},
+		{
+			name: "unsupported_iv_size",
+			key: mustCreateKey(t, keyBytes, 12345, ParametersOpts{
+				KeySizeInBytes: 16,
+				IVSizeInBytes:  16,
+				TagSizeInBytes: 16,
+				Variant:        VariantTink,
+			}),
+		},
+		{
+			name: "unsupported_tag_size",
+			key: mustCreateKey(t, keyBytes, 12345, ParametersOpts{
+				KeySizeInBytes: 16,
+				IVSizeInBytes:  12,
+				TagSizeInBytes: 12,
+				Variant:        VariantTink,
+			}),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			aesGCMSerializer := &keySerializer{}
-			_, err := aesGCMSerializer.SerializeKey(tc.key)
-			if err == nil {
-				t.Errorf("protoserialization.SerializeKey(&testKey{}) err = nil, want non-nil")
+			if _, err := aesGCMSerializer.SerializeKey(tc.key); err == nil {
+				t.Errorf("aesGCMSerializer.SerializeKey(%v) err = nil, want non-nil", tc.key)
+			}
+			if _, err := protoserialization.SerializeKey(tc.key); err == nil {
+				t.Errorf("protoserialization.SerializeKey(%v) err = nil, want non-nil", tc.key)
 			}
 		})
 	}
@@ -369,11 +418,36 @@ func TestSerializeParametersFailsWithWrongParameters(t *testing.T) {
 			name:       "wrong type",
 			parameters: &testParams{},
 		},
+		{
+			name:       "typed_nil",
+			parameters: (*Parameters)(nil),
+		},
+		{
+			name: "unsupported_iv_size",
+			parameters: mustCreateParameters(t, ParametersOpts{
+				KeySizeInBytes: 16,
+				IVSizeInBytes:  16,
+				TagSizeInBytes: 16,
+				Variant:        VariantTink,
+			}),
+		},
+		{
+			name: "unsupported_tag_size",
+			parameters: mustCreateParameters(t, ParametersOpts{
+				KeySizeInBytes: 16,
+				IVSizeInBytes:  12,
+				TagSizeInBytes: 12,
+				Variant:        VariantTink,
+			}),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			serializer := &parametersSerializer{}
 			if _, err := serializer.Serialize(tc.parameters); err == nil {
 				t.Errorf("serializer.Serialize(%v) err = nil, want error", tc.parameters)
+			}
+			if _, err := protoserialization.SerializeParameters(tc.parameters); err == nil {
+				t.Errorf("protoserialization.SerializeParameters(%v) err = nil, want error", tc.parameters)
 			}
 		})
 	}
