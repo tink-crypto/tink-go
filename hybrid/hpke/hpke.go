@@ -97,3 +97,33 @@ func RegisterPrimitiveConstructor(c *config.Builder, t internalapi.Token) error 
 	}
 	return config.AddPrimitiveConstructor[*PublicKey, tink.HybridEncrypt](c, hybridEncryptConstructor, t)
 }
+
+// RegisterKeyCreator registers the HPKE key creator to b.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createPrivateKey, t)
+}
+
+// RegisterProtoSerialization registers the HPKE proto serializers and parsers
+// to b.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*PublicKey](b, &publicKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, publicKeyTypeURL, &publicKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*PrivateKey](b, &privateKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, privateKeyTypeURL, &privateKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, privateKeyTypeURL, &parametersParser{}, t)
+}
