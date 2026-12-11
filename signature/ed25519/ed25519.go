@@ -90,3 +90,34 @@ func RegisterPrimitiveConstructor(c *config.Builder, t internalapi.Token) error 
 	}
 	return config.AddPrimitiveConstructor[*PublicKey, tink.Verifier](c, verifierConstructor, t)
 }
+
+// RegisterKeyCreator accepts a config builder and registers the Ed25519 key
+// creator to it.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createPrivateKey, t)
+}
+
+// RegisterProtoSerialization accepts a config builder and registers the
+// Ed25519 proto serializers and parsers to it.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*PublicKey](b, &publicKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, verifierTypeURL, &publicKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*PrivateKey](b, &privateKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, signerTypeURL, &privateKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, signerTypeURL, &parametersParser{}, t)
+}
