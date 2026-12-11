@@ -93,6 +93,12 @@ func (s *parametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate,
 	if !ok {
 		return nil, fmt.Errorf("invalid parameters type: got %T, want %T", p, (*Parameters)(nil))
 	}
+	if params == nil {
+		return nil, fmt.Errorf("parameters can't be nil")
+	}
+	if params.KIDStrategy() != Base64EncodedKeyIDAsKID && params.KIDStrategy() != IgnoredKID {
+		return nil, fmt.Errorf("cannot serialize parameters with KID strategy %v", params.KIDStrategy())
+	}
 	keyFormat := &jwtrsapb.JwtRsaSsaPssKeyFormat{
 		Algorithm:         algorithmToProto(params.Algorithm()),
 		ModulusSizeInBits: uint32(params.ModulusSizeInBits()),
@@ -106,7 +112,7 @@ func (s *parametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate,
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          privateKeyTypeURL,
 		Value:            serializedKeyFormat,
-		OutputPrefixType: outputPrefixTypeFromKIDStrategy(params.kidStrategy),
+		OutputPrefixType: outputPrefixTypeFromKIDStrategy(params.KIDStrategy()),
 	}, nil
 }
 

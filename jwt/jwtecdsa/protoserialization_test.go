@@ -111,39 +111,6 @@ func TestParametersSerializer(t *testing.T) {
 				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
 			},
 		},
-		{
-			params: mustCreateParameters(t, jwtecdsa.CustomKID, jwtecdsa.ES256),
-			wantKt: &tinkpb.KeyTemplate{
-				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey",
-				Value: mustMarshal(t, &jwtecdsapb.JwtEcdsaKeyFormat{
-					Algorithm: jwtecdsapb.JwtEcdsaAlgorithm_ES256,
-					Version:   0,
-				}),
-				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
-			},
-		},
-		{
-			params: mustCreateParameters(t, jwtecdsa.CustomKID, jwtecdsa.ES384),
-			wantKt: &tinkpb.KeyTemplate{
-				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey",
-				Value: mustMarshal(t, &jwtecdsapb.JwtEcdsaKeyFormat{
-					Algorithm: jwtecdsapb.JwtEcdsaAlgorithm_ES384,
-					Version:   0,
-				}),
-				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
-			},
-		},
-		{
-			params: mustCreateParameters(t, jwtecdsa.CustomKID, jwtecdsa.ES512),
-			wantKt: &tinkpb.KeyTemplate{
-				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey",
-				Value: mustMarshal(t, &jwtecdsapb.JwtEcdsaKeyFormat{
-					Algorithm: jwtecdsapb.JwtEcdsaAlgorithm_ES512,
-					Version:   0,
-				}),
-				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
-			},
-		},
 	} {
 		t.Run(fmt.Sprintf("%v_%v", tc.params.KIDStrategy(), tc.params.Algorithm()), func(t *testing.T) {
 			got, err := protoserialization.SerializeParameters(tc.params)
@@ -152,6 +119,40 @@ func TestParametersSerializer(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.wantKt, got, protocmp.Transform()); diff != "" {
 				t.Errorf("protoserialization.SerializeParameters(%v) returned unexpected diff (-want +got):\n%s", tc.params, diff)
+			}
+		})
+	}
+}
+
+func TestParametersSerializer_Errors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params *jwtecdsa.Parameters
+	}{
+		{
+			name:   "CustomKID_ES256",
+			params: mustCreateParameters(t, jwtecdsa.CustomKID, jwtecdsa.ES256),
+		},
+		{
+			name:   "CustomKID_ES384",
+			params: mustCreateParameters(t, jwtecdsa.CustomKID, jwtecdsa.ES384),
+		},
+		{
+			name:   "CustomKID_ES512",
+			params: mustCreateParameters(t, jwtecdsa.CustomKID, jwtecdsa.ES512),
+		},
+		{
+			name:   "unknown_KID_strategy",
+			params: &jwtecdsa.Parameters{},
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protoserialization.SerializeParameters(tc.params); err == nil {
+				t.Errorf("protoserialization.SerializeParameters(%v) err = nil, want error", tc.params)
 			}
 		})
 	}

@@ -96,19 +96,6 @@ func getParametersTestCases(t *testing.T) []*parametersTestCase {
 				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
 			},
 		},
-		{
-			name:   "HS256 with RAW prefix (Custom KID)",
-			params: mustCreateParameters(t, 32, jwthmac.CustomKID, jwthmac.HS256),
-			keyTemplate: &tinkpb.KeyTemplate{
-				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtHmacKey",
-				Value: mustMarshal(t, &jwthmacpb.JwtHmacKeyFormat{
-					Algorithm: jwthmacpb.JwtHmacAlgorithm_HS256,
-					KeySize:   32,
-					Version:   0,
-				}),
-				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
-			},
-		},
 	}
 }
 
@@ -126,14 +113,42 @@ func TestParametersSerializer(t *testing.T) {
 	}
 }
 
-func TestParametersParser(t *testing.T) {
-	var testCasesToParse []*parametersTestCase
-	for _, tc := range getParametersTestCases(t) {
-		if tc.params.KIDStrategy() != jwthmac.CustomKID {
-			testCasesToParse = append(testCasesToParse, tc)
-		}
+func TestParametersSerializer_Errors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params *jwthmac.Parameters
+	}{
+		{
+			name:   "CustomKID_HS256",
+			params: mustCreateParameters(t, 32, jwthmac.CustomKID, jwthmac.HS256),
+		},
+		{
+			name:   "CustomKID_HS384",
+			params: mustCreateParameters(t, 48, jwthmac.CustomKID, jwthmac.HS384),
+		},
+		{
+			name:   "CustomKID_HS512",
+			params: mustCreateParameters(t, 64, jwthmac.CustomKID, jwthmac.HS512),
+		},
+		{
+			name:   "unknown_KID_strategy",
+			params: &jwthmac.Parameters{},
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protoserialization.SerializeParameters(tc.params); err == nil {
+				t.Errorf("protoserialization.SerializeParameters(%v) err = nil, want error", tc.params)
+			}
+		})
 	}
-	for _, tc := range testCasesToParse {
+}
+
+func TestParametersParser(t *testing.T) {
+	for _, tc := range getParametersTestCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := protoserialization.ParseParameters(tc.keyTemplate)
 			if err != nil {

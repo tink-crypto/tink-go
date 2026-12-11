@@ -86,6 +86,16 @@ func (s *parametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate,
 	if !ok {
 		return nil, fmt.Errorf("invalid parameters type: got %T, want %T", p, (*Parameters)(nil))
 	}
+	if params == nil {
+		return nil, fmt.Errorf("parameters can't be nil")
+	}
+	if params.KIDStrategy() != Base64EncodedKeyIDAsKID && params.KIDStrategy() != IgnoredKID {
+		return nil, fmt.Errorf("cannot serialize parameters with KID strategy %v", params.KIDStrategy())
+	}
+	outputPrefixType, err := outputPrefixTypeFromKIDStrategy(params.KIDStrategy())
+	if err != nil {
+		return nil, err
+	}
 	keyFormat := &jwthmacpb.JwtHmacKeyFormat{
 		Algorithm: algorithmToProto(params.Algorithm()),
 		KeySize:   uint32(params.KeySizeInBytes()),
@@ -94,10 +104,6 @@ func (s *parametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate,
 	serializedKeyFormat, err := proto.Marshal(keyFormat)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal JwtHmacKeyFormat: %v", err)
-	}
-	outputPrefixType, err := outputPrefixTypeFromKIDStrategy(params.kidStrategy)
-	if err != nil {
-		return nil, err
 	}
 	return &tinkpb.KeyTemplate{
 		TypeUrl:          keyTypeURL,

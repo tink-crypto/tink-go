@@ -65,7 +65,7 @@ func TestParametersSerializer(t *testing.T) {
 			},
 		},
 		{
-			params: mustCreateParameters(t, jwtmldsa.CustomKID, jwtmldsa.MLDSA87),
+			params: mustCreateParameters(t, jwtmldsa.IgnoredKID, jwtmldsa.MLDSA87),
 			wantKt: &tinkpb.KeyTemplate{
 				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtMlDsaPrivateKey",
 				Value: mustMarshal(t, &jwtmldsapb.JwtMlDsaKeyFormat{
@@ -83,6 +83,40 @@ func TestParametersSerializer(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.wantKt, got, protocmp.Transform()); diff != "" {
 				t.Errorf("protoserialization.SerializeParameters(%v) returned unexpected diff (-want +got):\n%s", tc.params, diff)
+			}
+		})
+	}
+}
+
+func TestParametersSerializer_Errors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params *jwtmldsa.Parameters
+	}{
+		{
+			name:   "CustomKID_MLDSA44",
+			params: mustCreateParameters(t, jwtmldsa.CustomKID, jwtmldsa.MLDSA44),
+		},
+		{
+			name:   "CustomKID_MLDSA65",
+			params: mustCreateParameters(t, jwtmldsa.CustomKID, jwtmldsa.MLDSA65),
+		},
+		{
+			name:   "CustomKID_MLDSA87",
+			params: mustCreateParameters(t, jwtmldsa.CustomKID, jwtmldsa.MLDSA87),
+		},
+		{
+			name:   "unknown_KID_strategy",
+			params: &jwtmldsa.Parameters{},
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protoserialization.SerializeParameters(tc.params); err == nil {
+				t.Errorf("protoserialization.SerializeParameters(%v) err = nil, want error", tc.params)
 			}
 		})
 	}

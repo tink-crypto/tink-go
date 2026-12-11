@@ -128,19 +128,6 @@ func TestParametersSerializer(t *testing.T) {
 				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
 			},
 		},
-		{
-			params: mustCreateParameters(t, jwtrsassapkcs1.CustomKID, jwtrsassapkcs1.RS256, 2048),
-			wantKt: &tinkpb.KeyTemplate{
-				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtRsaSsaPkcs1PrivateKey",
-				Value: mustMarshal(t, &jwtrsapb.JwtRsaSsaPkcs1KeyFormat{
-					Algorithm:         jwtrsapb.JwtRsaSsaPkcs1Algorithm_RS256,
-					ModulusSizeInBits: 2048,
-					PublicExponent:    []byte{0x01, 0x00, 0x01},
-					Version:           0,
-				}),
-				OutputPrefixType: tinkpb.OutputPrefixType_RAW,
-			},
-		},
 	} {
 		t.Run(fmt.Sprintf("%v_%v", tc.params.KIDStrategy(), tc.params.Algorithm()), func(t *testing.T) {
 			got, err := protoserialization.SerializeParameters(tc.params)
@@ -149,6 +136,40 @@ func TestParametersSerializer(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.wantKt, got, protocmp.Transform()); diff != "" {
 				t.Errorf("protoserialization.SerializeParameters(%v) returned unexpected diff (-want +got): \n%s", tc.params, diff)
+			}
+		})
+	}
+}
+
+func TestParametersSerializer_Errors(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		params *jwtrsassapkcs1.Parameters
+	}{
+		{
+			name:   "CustomKID_RS256",
+			params: mustCreateParameters(t, jwtrsassapkcs1.CustomKID, jwtrsassapkcs1.RS256, 2048),
+		},
+		{
+			name:   "CustomKID_RS384",
+			params: mustCreateParameters(t, jwtrsassapkcs1.CustomKID, jwtrsassapkcs1.RS384, 3072),
+		},
+		{
+			name:   "CustomKID_RS512",
+			params: mustCreateParameters(t, jwtrsassapkcs1.CustomKID, jwtrsassapkcs1.RS512, 4096),
+		},
+		{
+			name:   "unknown_KID_strategy",
+			params: &jwtrsassapkcs1.Parameters{},
+		},
+		{
+			name:   "nil_parameters",
+			params: nil,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := protoserialization.SerializeParameters(tc.params); err == nil {
+				t.Errorf("protoserialization.SerializeParameters(%v) err = nil, want error", tc.params)
 			}
 		})
 	}
