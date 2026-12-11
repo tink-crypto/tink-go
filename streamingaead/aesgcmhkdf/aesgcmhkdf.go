@@ -39,6 +39,30 @@ func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error 
 	return config.AddPrimitiveConstructor[*Key, tink.StreamingAEAD](b, primitiveConstructor, t)
 }
 
+// RegisterKeyCreator registers the AES-GCM-HKDF key creator to b.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createKey, t)
+}
+
+// RegisterProtoSerialization registers the AES-GCM-HKDF proto serializers and
+// parsers to b.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*Key](b, &keySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, typeURL, &keyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, typeURL, &parametersParser{}, t)
+}
+
 func init() {
 	if err := protoserialization.RegisterKeySerializer[*Key](&keySerializer{}); err != nil {
 		panic(fmt.Sprintf("aesgcmhkdf.init() failed: %v", err))
