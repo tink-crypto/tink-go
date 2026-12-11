@@ -17,6 +17,15 @@
 // MAC computes a tag for a given message that can be used to authenticate a
 // message.  MAC protects data integrity as well as provides for authenticity
 // of the message.
+//
+// # Predefined parameters
+//
+// The MAC key type packages provide functions that return commonly used
+// parameters, which can be passed to keyset.NewHandleFromParameters:
+//
+//   - aescmac: Key256Tag128Params.
+//   - hmac: SHA256Tag128Params, SHA256Tag256Params, SHA512Tag256Params and
+//     SHA512Tag512Params.
 package mac
 
 import (
