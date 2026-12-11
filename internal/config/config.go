@@ -43,6 +43,18 @@ type Config struct {
 	keyParsers            map[string]protoserialization.KeyParser
 	parametersSerializers map[reflect.Type]protoserialization.ParametersSerializer
 	parametersParsers     map[string]protoserialization.ParametersParser
+	parametersFilters     map[reflect.Type]func(key.Parameters) error
+}
+
+func (c *Config) checkParameters(p key.Parameters) error {
+	if p == nil {
+		return nil
+	}
+	filter, ok := c.parametersFilters[reflect.TypeOf(p)]
+	if !ok {
+		return nil
+	}
+	return filter(p)
 }
 
 // PrimitiveFromKey creates a primitive of type primitiveType from the given
@@ -55,6 +67,9 @@ func (c *Config) PrimitiveFromKey(k key.Key, primitiveType reflect.Type, _ inter
 	creator, ok := c.primitiveConstructors[index{keyType: keyType, primitiveType: primitiveType}]
 	if !ok {
 		return nil, fmt.Errorf("PrimitiveFromKey: no primitive creator from key %v to %v registered", keyType, primitiveType)
+	}
+	if err := c.checkParameters(k.Parameters()); err != nil {
+		return nil, fmt.Errorf("PrimitiveFromKey: %w", err)
 	}
 	return creator(k)
 }
@@ -72,6 +87,9 @@ func (c *Config) KeyFromParameters(params key.Parameters, idRequirement uint32, 
 	if !ok {
 		return nil, fmt.Errorf("KeyFromParameters: no key creator for parameters %v registered", paramsType)
 	}
+	if err := c.checkParameters(params); err != nil {
+		return nil, fmt.Errorf("KeyFromParameters: %w", err)
+	}
 	return creator(params, idRequirement)
 }
 
@@ -87,6 +105,9 @@ func (c *Config) SerializeKey(k key.Key, _ internalapi.Token) (*protoserializati
 	serializer, ok := c.keySerializers[keyType]
 	if !ok {
 		return nil, fmt.Errorf("SerializeKey: no key serializer for key %v registered", keyType)
+	}
+	if err := c.checkParameters(k.Parameters()); err != nil {
+		return nil, fmt.Errorf("SerializeKey: %w", err)
 	}
 	return serializer.SerializeKey(k)
 }
@@ -104,7 +125,16 @@ func (c *Config) ParseKey(s *protoserialization.KeySerialization, _ internalapi.
 	if !ok {
 		return nil, fmt.Errorf("ParseKey: no key parser for type URL %q registered", typeURL)
 	}
-	return parser.ParseKey(s)
+	k, err := parser.ParseKey(s)
+	if err != nil {
+		return nil, err
+	}
+	if k != nil {
+		if err := c.checkParameters(k.Parameters()); err != nil {
+			return nil, fmt.Errorf("ParseKey: %w", err)
+		}
+	}
+	return k, nil
 }
 
 // SerializeParameters serializes p into a
@@ -120,6 +150,9 @@ func (c *Config) SerializeParameters(p key.Parameters, _ internalapi.Token) (*pr
 	serializer, ok := c.parametersSerializers[paramsType]
 	if !ok {
 		return nil, fmt.Errorf("SerializeParameters: no parameters serializer for parameters %v registered", paramsType)
+	}
+	if err := c.checkParameters(p); err != nil {
+		return nil, fmt.Errorf("SerializeParameters: %w", err)
 	}
 	kt, err := serializer.Serialize(p)
 	if err != nil {
@@ -145,7 +178,14 @@ func (c *Config) ParseParameters(s *protoserialization.ParametersSerialization, 
 	if !ok {
 		return nil, fmt.Errorf("ParseParameters: no parameters parser for type URL %q registered", typeURL)
 	}
-	return parser.Parse(kt)
+	p, err := parser.Parse(kt)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.checkParameters(p); err != nil {
+		return nil, fmt.Errorf("ParseParameters: %w", err)
+	}
+	return p, nil
 }
 
 // Builder constructs a [Config].
@@ -289,6 +329,42 @@ func AddParametersParser(b *Builder, typeURL string, parser protoserialization.P
 	return nil
 }
 
+// AddParametersFilter adds a filter for parameters of type P to b. Not
+// thread-safe.
+//
+// When a filter is registered for P, any operation on the built [Config] with
+// parameters of type P (including keys whose [key.Key.Parameters] returns P)
+// rejects the operation if filter returns an error.
+//
+// Returns an error if b or filter is nil, if P is an interface type, or if a
+// parameters filter for P is already registered.
+//
+// TODO: b/590373716 - Make this a generic method on [Builder] once Tink requires
+// Go 1.27, which supports type parameters on methods.
+func AddParametersFilter[P key.Parameters](b *Builder, filter func(P) error, _ internalapi.Token) error {
+	if b == nil || filter == nil {
+		return fmt.Errorf("AddParametersFilter: builder and filter must be non-nil")
+	}
+	paramsType := reflect.TypeFor[P]()
+	if paramsType.Kind() == reflect.Interface {
+		return fmt.Errorf("AddParametersFilter: parameters type %v must be a concrete type, not an interface", paramsType)
+	}
+	if _, ok := b.config.parametersFilters[paramsType]; ok {
+		return fmt.Errorf("AddParametersFilter: attempt to register a parameters filter for already-registered parameters type %v", paramsType)
+	}
+	if b.config.parametersFilters == nil {
+		b.config.parametersFilters = make(map[reflect.Type]func(key.Parameters) error)
+	}
+	b.config.parametersFilters[paramsType] = func(p key.Parameters) error {
+		typed, ok := p.(P)
+		if !ok {
+			return fmt.Errorf("unexpected parameters type %T, want %v", p, paramsType)
+		}
+		return filter(typed)
+	}
+	return nil
+}
+
 // Build creates a [Config] from the [Builder].
 func (b *Builder) Build() Config {
 	return Config{
@@ -298,6 +374,7 @@ func (b *Builder) Build() Config {
 		keyParsers:            maps.Clone(b.config.keyParsers),
 		parametersSerializers: maps.Clone(b.config.parametersSerializers),
 		parametersParsers:     maps.Clone(b.config.parametersParsers),
+		parametersFilters:     maps.Clone(b.config.parametersFilters),
 	}
 }
 
@@ -311,6 +388,7 @@ func NewBuilder() *Builder {
 			keyParsers:            map[string]protoserialization.KeyParser{},
 			parametersSerializers: map[reflect.Type]protoserialization.ParametersSerializer{},
 			parametersParsers:     map[string]protoserialization.ParametersParser{},
+			parametersFilters:     map[reflect.Type]func(key.Parameters) error{},
 		},
 	}
 }

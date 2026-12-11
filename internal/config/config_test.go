@@ -1139,6 +1139,14 @@ func TestConfigConcurrentUse(t *testing.T) {
 	if err := config.AddKeyParser(builder, typeURL0, &testKeyParser{}, token); err != nil {
 		t.Fatalf("config.AddKeyParser(builder, %q, &testKeyParser{}) err = %v, want nil", typeURL0, err)
 	}
+	if err := config.AddParametersFilter(builder, func(p testParamsWithID) error {
+		if p.id == "disallowed" {
+			return errors.New("disallowed")
+		}
+		return nil
+	}, token); err != nil {
+		t.Fatalf("config.AddParametersFilter[testParamsWithID]() err = %v, want nil", err)
+	}
 
 	c := builder.Build()
 
@@ -1193,4 +1201,307 @@ func TestConfigConcurrentUse(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+type recordingKeySerializer struct {
+	called *bool
+	inner  protoserialization.KeySerializer
+}
+
+func (s *recordingKeySerializer) SerializeKey(k key.Key) (*protoserialization.KeySerialization, error) {
+	*s.called = true
+	return s.inner.SerializeKey(k)
+}
+
+type recordingParametersSerializer struct {
+	called *bool
+	inner  protoserialization.ParametersSerializer
+}
+
+func (s *recordingParametersSerializer) Serialize(p key.Parameters) (*tinkpb.KeyTemplate, error) {
+	*s.called = true
+	return s.inner.Serialize(p)
+}
+
+type testKey0Parser struct{}
+
+func (*testKey0Parser) ParseKey(*protoserialization.KeySerialization) (key.Key, error) {
+	return testKey0{}, nil
+}
+
+type testParameters0Parser struct{}
+
+func (*testParameters0Parser) Parse(*tinkpb.KeyTemplate) (key.Parameters, error) {
+	return testParameters0{}, nil
+}
+
+type nilKeyParser struct{}
+
+func (*nilKeyParser) ParseKey(*protoserialization.KeySerialization) (key.Key, error) {
+	return nil, nil
+}
+
+func TestAddParametersFilter(t *testing.T) {
+	errDisallowed := errors.New("disallowed parameters")
+	token := internalapi.Token{}
+	b := config.NewBuilder()
+
+	var primitiveCalled, creatorCalled, keySerCalled, paramsSerCalled bool
+	if err := config.AddPrimitiveConstructor[testKeyWithID, testPrimitive0](b, func(k key.Key) (any, error) {
+		primitiveCalled = true
+		return testPrimitive0{}, nil
+	}, token); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor[testKeyWithID, testPrimitive0]() err = %v, want nil", err)
+	}
+	if err := config.AddKeyCreator[testParamsWithID](b, func(params key.Parameters, idReq uint32) (key.Key, error) {
+		creatorCalled = true
+		return createTestKeyWithID(params, idReq)
+	}, token); err != nil {
+		t.Fatalf("config.AddKeyCreator[testParamsWithID]() err = %v, want nil", err)
+	}
+	if err := config.AddKeySerializer[testKeyWithID](b, &recordingKeySerializer{called: &keySerCalled, inner: &testKeySerializer{typeURL: typeURL0}}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKeyWithID]() err = %v, want nil", err)
+	}
+	if err := config.AddKeyParser(b, typeURL0, &testKeyParser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(b, %q) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersSerializer[testParamsWithID](b, &recordingParametersSerializer{called: &paramsSerCalled, inner: &testParametersSerializer{typeURL: typeURL0}}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParamsWithID]() err = %v, want nil", err)
+	}
+	if err := config.AddParametersParser(b, typeURL0, &testParametersParser{}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(b, %q) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersFilter(b, func(p testParamsWithID) error {
+		if p.id == "disallowed" {
+			return errDisallowed
+		}
+		return nil
+	}, token); err != nil {
+		t.Fatalf("config.AddParametersFilter[testParamsWithID]() err = %v, want nil", err)
+	}
+
+	// Register a second unfiltered parameter/key type to confirm it is unaffected.
+	if err := config.AddPrimitiveConstructor[testKey0, testPrimitive0](b, primitive0Constructor, token); err != nil {
+		t.Fatalf("config.AddPrimitiveConstructor[testKey0, testPrimitive0]() err = %v, want nil", err)
+	}
+	if err := config.AddKeyCreator[testParameters0](b, createTestKey0, token); err != nil {
+		t.Fatalf("config.AddKeyCreator[testParameters0]() err = %v, want nil", err)
+	}
+	if err := config.AddKeySerializer[testKey0](b, &testKey0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddKeySerializer[testKey0]() err = %v, want nil", err)
+	}
+	if err := config.AddKeyParser(b, typeURL1, &testKey0Parser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(b, %q) err = %v, want nil", typeURL1, err)
+	}
+	if err := config.AddParametersSerializer[testParameters0](b, &testParameters0Serializer{}, token); err != nil {
+		t.Fatalf("config.AddParametersSerializer[testParameters0]() err = %v, want nil", err)
+	}
+	if err := config.AddParametersParser(b, typeURL1, &testParameters0Parser{}, token); err != nil {
+		t.Fatalf("config.AddParametersParser(b, %q) err = %v, want nil", typeURL1, err)
+	}
+
+	cfg := b.Build()
+
+	// Disallowed parameters are rejected across all 6 operations before invoking
+	// creators, constructors, or serializers.
+	disallowedParams := testParamsWithID{id: "disallowed"}
+	disallowedKey := testKeyWithID{params: disallowedParams, idRequirement: 10}
+	ksDisallowed, err := newTestKeySerialization(typeURL0, []byte("disallowed"), tinkpb.OutputPrefixType_TINK, 10)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q, %q) err = %v, want nil", typeURL0, "disallowed", err)
+	}
+	psDisallowed := newTestParametersSerialization(t, typeURL0, []byte("disallowed"), tinkpb.OutputPrefixType_TINK)
+
+	if got, err := cfg.PrimitiveFromKey(disallowedKey, reflect.TypeFor[testPrimitive0](), token); !errors.Is(err, errDisallowed) {
+		t.Errorf("cfg.PrimitiveFromKey(%v, testPrimitive0) = (%v, %v), want error matching %v", disallowedKey, got, err, errDisallowed)
+	}
+	if got, err := cfg.KeyFromParameters(disallowedParams, 10, token); !errors.Is(err, errDisallowed) {
+		t.Errorf("cfg.KeyFromParameters(%v, 10) = (%v, %v), want error matching %v", disallowedParams, got, err, errDisallowed)
+	}
+	if got, err := cfg.SerializeKey(disallowedKey, token); !errors.Is(err, errDisallowed) {
+		t.Errorf("cfg.SerializeKey(%v) = (%v, %v), want error matching %v", disallowedKey, got, err, errDisallowed)
+	}
+	if got, err := cfg.ParseKey(ksDisallowed, token); !errors.Is(err, errDisallowed) {
+		t.Errorf("cfg.ParseKey(%v) = (%v, %v), want error matching %v", ksDisallowed, got, err, errDisallowed)
+	}
+	if got, err := cfg.SerializeParameters(disallowedParams, token); !errors.Is(err, errDisallowed) {
+		t.Errorf("cfg.SerializeParameters(%v) = (%v, %v), want error matching %v", disallowedParams, got, err, errDisallowed)
+	}
+	if got, err := cfg.ParseParameters(psDisallowed, token); !errors.Is(err, errDisallowed) {
+		t.Errorf("cfg.ParseParameters(%v) = (%v, %v), want error matching %v", psDisallowed, got, err, errDisallowed)
+	}
+	if primitiveCalled || creatorCalled || keySerCalled || paramsSerCalled {
+		t.Errorf("callbacks invoked despite filter rejection: primitive=%v, creator=%v, keySer=%v, paramsSer=%v; want all false", primitiveCalled, creatorCalled, keySerCalled, paramsSerCalled)
+	}
+
+	// Allowed parameters of the same filtered type succeed across all 6 operations.
+	allowedParams := testParamsWithID{id: "allowed"}
+	allowedKey := testKeyWithID{params: allowedParams, idRequirement: 10}
+	ksAllowed, err := newTestKeySerialization(typeURL0, []byte("allowed"), tinkpb.OutputPrefixType_TINK, 10)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q, %q) err = %v, want nil", typeURL0, "allowed", err)
+	}
+	psAllowed := newTestParametersSerialization(t, typeURL0, []byte("allowed"), tinkpb.OutputPrefixType_TINK)
+
+	if _, err := cfg.PrimitiveFromKey(allowedKey, reflect.TypeFor[testPrimitive0](), token); err != nil {
+		t.Errorf("cfg.PrimitiveFromKey(%v, testPrimitive0) err = %v, want nil", allowedKey, err)
+	}
+	if _, err := cfg.KeyFromParameters(allowedParams, 10, token); err != nil {
+		t.Errorf("cfg.KeyFromParameters(%v, 10) err = %v, want nil", allowedParams, err)
+	}
+	if _, err := cfg.SerializeKey(allowedKey, token); err != nil {
+		t.Errorf("cfg.SerializeKey(%v) err = %v, want nil", allowedKey, err)
+	}
+	if _, err := cfg.ParseKey(ksAllowed, token); err != nil {
+		t.Errorf("cfg.ParseKey(%v) err = %v, want nil", ksAllowed, err)
+	}
+	if _, err := cfg.SerializeParameters(allowedParams, token); err != nil {
+		t.Errorf("cfg.SerializeParameters(%v) err = %v, want nil", allowedParams, err)
+	}
+	if _, err := cfg.ParseParameters(psAllowed, token); err != nil {
+		t.Errorf("cfg.ParseParameters(%v) err = %v, want nil", psAllowed, err)
+	}
+
+	// Unfiltered parameter type is unaffected across all 6 operations.
+	ks1, err := newTestKeySerialization(typeURL1, []byte("disallowed"), tinkpb.OutputPrefixType_RAW, 0)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q, %q) err = %v, want nil", typeURL1, "disallowed", err)
+	}
+	ps1 := newTestParametersSerialization(t, typeURL1, []byte("disallowed"), tinkpb.OutputPrefixType_RAW)
+
+	if _, err := cfg.PrimitiveFromKey(testKey0{}, reflect.TypeFor[testPrimitive0](), token); err != nil {
+		t.Errorf("cfg.PrimitiveFromKey(testKey0{}, testPrimitive0) err = %v, want nil", err)
+	}
+	if _, err := cfg.KeyFromParameters(testParameters0{}, 0, token); err != nil {
+		t.Errorf("cfg.KeyFromParameters(testParameters0{}, 0) err = %v, want nil", err)
+	}
+	if _, err := cfg.SerializeKey(testKey0{}, token); err != nil {
+		t.Errorf("cfg.SerializeKey(testKey0{}) err = %v, want nil", err)
+	}
+	if gotKey, err := cfg.ParseKey(ks1, token); err != nil {
+		t.Errorf("cfg.ParseKey(%v) err = %v, want nil", ks1, err)
+	} else if _, ok := gotKey.(testKey0); !ok {
+		t.Errorf("cfg.ParseKey(%v) type = %T, want testKey0", ks1, gotKey)
+	}
+	if _, err := cfg.SerializeParameters(testParameters0{}, token); err != nil {
+		t.Errorf("cfg.SerializeParameters(testParameters0{}) err = %v, want nil", err)
+	}
+	if gotParams, err := cfg.ParseParameters(ps1, token); err != nil {
+		t.Errorf("cfg.ParseParameters(%v) err = %v, want nil", ps1, err)
+	} else if _, ok := gotParams.(testParameters0); !ok {
+		t.Errorf("cfg.ParseParameters(%v) type = %T, want testParameters0", ps1, gotParams)
+	}
+}
+
+func TestAddParametersFilterFailsWithNil(t *testing.T) {
+	token := internalapi.Token{}
+	noopFilter := func(testParamsWithID) error { return nil }
+
+	for _, tc := range []struct {
+		name    string
+		builder *config.Builder
+		filter  func(testParamsWithID) error
+	}{
+		{name: "nil_builder", builder: nil, filter: noopFilter},
+		{name: "nil_filter", builder: config.NewBuilder(), filter: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := config.AddParametersFilter(tc.builder, tc.filter, token); err == nil {
+				t.Errorf("config.AddParametersFilter(builder==nil:%v, filter==nil:%v, token) err = nil, want error", tc.builder == nil, tc.filter == nil)
+			}
+		})
+	}
+}
+
+func TestAddParametersFilterFailsWithDuplicates(t *testing.T) {
+	b := config.NewBuilder()
+	token := internalapi.Token{}
+	noopFilter := func(testParamsWithID) error { return nil }
+
+	if err := config.AddParametersFilter(b, noopFilter, token); err != nil {
+		t.Fatalf("config.AddParametersFilter(b, noopFilter, token) err = %v, want nil", err)
+	}
+	if err := config.AddParametersFilter(b, noopFilter, token); err == nil {
+		t.Errorf("config.AddParametersFilter(b, duplicate, token) err = nil, want error")
+	}
+}
+
+func TestAddParametersFilterFailsWithInterfaceType(t *testing.T) {
+	b := config.NewBuilder()
+	token := internalapi.Token{}
+	if err := config.AddParametersFilter(b, func(key.Parameters) error { return nil }, token); err == nil {
+		t.Errorf("config.AddParametersFilter[key.Parameters](b, filter, token) err = nil, want error")
+	}
+}
+
+func TestParseKeyNilParsedKeyWithParametersFilter(t *testing.T) {
+	b := config.NewBuilder()
+	token := internalapi.Token{}
+	if err := config.AddKeyParser(b, typeURL0, &nilKeyParser{}, token); err != nil {
+		t.Fatalf("config.AddKeyParser(b, %q, &nilKeyParser{}, token) err = %v, want nil", typeURL0, err)
+	}
+	if err := config.AddParametersFilter(b, func(testParamsWithID) error { return errors.New("disallowed") }, token); err != nil {
+		t.Fatalf("config.AddParametersFilter[testParamsWithID]() err = %v, want nil", err)
+	}
+	cfg := b.Build()
+	ks, err := newTestKeySerialization(typeURL0, []byte("value"), tinkpb.OutputPrefixType_RAW, 0)
+	if err != nil {
+		t.Fatalf("newTestKeySerialization(%q, %q) err = %v, want nil", typeURL0, "value", err)
+	}
+	got, err := cfg.ParseKey(ks, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseKey(%v, token) err = %v, want nil", ks, err)
+	}
+	if got != nil {
+		t.Errorf("cfg.ParseKey(%v, token) = %v, want nil", ks, got)
+	}
+}
+
+func TestZeroValueBuilderAndImmutabilityWithParametersFilter(t *testing.T) {
+	token := internalapi.Token{}
+	errDisallowed0 := errors.New("disallowed_0")
+	errDisallowed1 := errors.New("disallowed_1")
+	var b config.Builder
+
+	if err := config.AddKeyCreator[testParamsWithID](&b, createTestKeyWithID, token); err != nil {
+		t.Fatalf("config.AddKeyCreator[testParamsWithID]() err = %v, want nil", err)
+	}
+	if err := config.AddKeyCreator[testParameters0](&b, createTestKey0, token); err != nil {
+		t.Fatalf("config.AddKeyCreator[testParameters0]() err = %v, want nil", err)
+	}
+	// Register a first filter so b.config.parametersFilters is already non-nil
+	// before building c1, ensuring Build() actually clones the map.
+	if err := config.AddParametersFilter(&b, func(p testParamsWithID) error {
+		if p.id == "disallowed" {
+			return errDisallowed0
+		}
+		return nil
+	}, token); err != nil {
+		t.Fatalf("config.AddParametersFilter[testParamsWithID](&b, filter, token) err = %v, want nil", err)
+	}
+	c1 := b.Build()
+
+	if err := config.AddParametersFilter(&b, func(testParameters0) error {
+		return errDisallowed1
+	}, token); err != nil {
+		t.Fatalf("config.AddParametersFilter[testParameters0](&b, filter, token) err = %v, want nil", err)
+	}
+
+	disallowed := testParamsWithID{id: "disallowed"}
+	// c1 enforces the first filter, and must not enforce the filter added after Build().
+	if got, err := c1.KeyFromParameters(disallowed, 10, token); !errors.Is(err, errDisallowed0) {
+		t.Errorf("c1.KeyFromParameters(%v, 10) = (%v, %v), want error matching %v", disallowed, got, err, errDisallowed0)
+	}
+	if _, err := c1.KeyFromParameters(testParameters0{}, 0, token); err != nil {
+		t.Errorf("c1.KeyFromParameters(testParameters0{}, 0) err = %v, want nil", err)
+	}
+
+	// c2 built after the second AddParametersFilter enforces both filters.
+	c2 := b.Build()
+	if got, err := c2.KeyFromParameters(disallowed, 10, token); !errors.Is(err, errDisallowed0) {
+		t.Errorf("c2.KeyFromParameters(%v, 10) = (%v, %v), want error matching %v", disallowed, got, err, errDisallowed0)
+	}
+	if got, err := c2.KeyFromParameters(testParameters0{}, 0, token); !errors.Is(err, errDisallowed1) {
+		t.Errorf("c2.KeyFromParameters(testParameters0{}, 0) = (%v, %v), want error matching %v", got, err, errDisallowed1)
+	}
 }
