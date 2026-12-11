@@ -16,6 +16,7 @@ package xaesgcm_test
 
 import (
 	"bytes"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead/xaesgcm"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -205,5 +207,140 @@ func TestGetKeyManager(t *testing.T) {
 	}
 	if !bytes.Equal(decrypted, wantMessage) {
 		t.Errorf("Decrypt() = %v, want %v", decrypted, wantMessage)
+	}
+}
+
+func TestRegisterPrimitiveConstructor(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := xaesgcm.RegisterPrimitiveConstructor(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("xaesgcm.RegisterPrimitiveConstructor(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := xaesgcm.NewParameters(xaesgcm.VariantTink, 12)
+	if err != nil {
+		t.Fatalf("xaesgcm.NewParameters(%v, %v) err = %v, want nil", xaesgcm.VariantTink, 12, err)
+	}
+	k, err := xaesgcm.NewKey(secretdata.NewBytesFromData(mustHexDecode(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"), insecuresecretdataaccess.Token{}), 0x1234, params)
+	if err != nil {
+		t.Fatalf("xaesgcm.NewKey() err = %v, want nil", err)
+	}
+	p, err := c.PrimitiveFromKey(k, reflect.TypeFor[tink.AEAD](), internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.PrimitiveFromKey(k, reflect.TypeFor[tink.AEAD](), internalapi.Token{}) err = %v, want nil", err)
+	}
+	if _, ok := p.(tink.AEAD); !ok {
+		t.Errorf("c.PrimitiveFromKey(k, reflect.TypeFor[tink.AEAD](), internalapi.Token{}) = %T, want tink.AEAD", p)
+	}
+}
+
+func TestRegisterPrimitiveConstructorFails(t *testing.T) {
+	if err := xaesgcm.RegisterPrimitiveConstructor(nil, internalapi.Token{}); err == nil {
+		t.Errorf("xaesgcm.RegisterPrimitiveConstructor(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := xaesgcm.RegisterPrimitiveConstructor(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first xaesgcm.RegisterPrimitiveConstructor(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := xaesgcm.RegisterPrimitiveConstructor(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate xaesgcm.RegisterPrimitiveConstructor(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestRegisterKeyCreator(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := xaesgcm.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("xaesgcm.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := xaesgcm.NewParameters(xaesgcm.VariantTink, 12)
+	if err != nil {
+		t.Fatalf("xaesgcm.NewParameters(%v, %v) err = %v, want nil", xaesgcm.VariantTink, 12, err)
+	}
+	const idReq uint32 = 0x1234
+	k, err := c.KeyFromParameters(params, idReq, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) err = %v, want nil", params, idReq, err)
+	}
+	gotKey, ok := k.(*xaesgcm.Key)
+	if !ok {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) = %T, want *xaesgcm.Key", params, idReq, k)
+	}
+	if !gotKey.Parameters().Equal(params) {
+		t.Errorf("gotKey.Parameters().Equal(%v) = false, want true", params)
+	}
+	if gotID, gotReq := gotKey.IDRequirement(); gotID != idReq || !gotReq {
+		t.Errorf("gotKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotReq, idReq)
+	}
+	if gotKey.KeyBytes().Len() != 32 {
+		t.Errorf("gotKey.KeyBytes().Len() = %d, want 32", gotKey.KeyBytes().Len())
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	if err := xaesgcm.RegisterKeyCreator(nil, internalapi.Token{}); err == nil {
+		t.Errorf("xaesgcm.RegisterKeyCreator(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := xaesgcm.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first xaesgcm.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := xaesgcm.RegisterKeyCreator(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate xaesgcm.RegisterKeyCreator(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := xaesgcm.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("xaesgcm.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := xaesgcm.NewParameters(xaesgcm.VariantTink, 12)
+	if err != nil {
+		t.Fatalf("xaesgcm.NewParameters(%v, %v) err = %v, want nil", xaesgcm.VariantTink, 12, err)
+	}
+	k, err := xaesgcm.NewKey(secretdata.NewBytesFromData(mustHexDecode(t, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"), insecuresecretdataaccess.Token{}), 0x1234, params)
+	if err != nil {
+		t.Fatalf("xaesgcm.NewKey() err = %v, want nil", err)
+	}
+
+	serializedKey, err := c.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeKey(k, internalapi.Token{}) err = %v, want nil", err)
+	}
+	parsedKey, err := c.ParseKey(serializedKey, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseKey(serializedKey, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedKey.Equal(k) {
+		t.Errorf("parsedKey.Equal(k) = false, want true")
+	}
+
+	serializedParams, err := c.SerializeParameters(params, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(%v, internalapi.Token{}) err = %v, want nil", params, err)
+	}
+	parsedParams, err := c.ParseParameters(serializedParams, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseParameters(serializedParams, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedParams.Equal(params) {
+		t.Errorf("parsedParams.Equal(%v) = false, want true", params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	if err := xaesgcm.RegisterProtoSerialization(nil, internalapi.Token{}); err == nil {
+		t.Errorf("xaesgcm.RegisterProtoSerialization(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := xaesgcm.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first xaesgcm.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := xaesgcm.RegisterProtoSerialization(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate xaesgcm.RegisterProtoSerialization(cb, internalapi.Token{}) err = nil, want error")
 	}
 }

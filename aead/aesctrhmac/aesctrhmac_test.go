@@ -206,6 +206,128 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	}
 }
 
+func TestRegisterKeyCreator(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := aesctrhmac.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("aesctrhmac.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	opts := aesctrhmac.ParametersOpts{
+		AESKeySizeInBytes:  16,
+		HMACKeySizeInBytes: 32,
+		IVSizeInBytes:      16,
+		TagSizeInBytes:     16,
+		HashType:           aesctrhmac.SHA256,
+		Variant:            aesctrhmac.VariantTink,
+	}
+	params, err := aesctrhmac.NewParameters(opts)
+	if err != nil {
+		t.Fatalf("aesctrhmac.NewParameters(%v) err = %v, want nil", opts, err)
+	}
+	const idReq uint32 = 0x1234
+	k, err := c.KeyFromParameters(params, idReq, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) err = %v, want nil", params, idReq, err)
+	}
+	gotKey, ok := k.(*aesctrhmac.Key)
+	if !ok {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) = %T, want *aesctrhmac.Key", params, idReq, k)
+	}
+	if !gotKey.Parameters().Equal(params) {
+		t.Errorf("gotKey.Parameters().Equal(%v) = false, want true", params)
+	}
+	if gotID, gotReq := gotKey.IDRequirement(); gotID != idReq || !gotReq {
+		t.Errorf("gotKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotReq, idReq)
+	}
+	if gotKey.AESKeyBytes().Len() != opts.AESKeySizeInBytes {
+		t.Errorf("gotKey.AESKeyBytes().Len() = %d, want %d", gotKey.AESKeyBytes().Len(), opts.AESKeySizeInBytes)
+	}
+	if gotKey.HMACKeyBytes().Len() != opts.HMACKeySizeInBytes {
+		t.Errorf("gotKey.HMACKeyBytes().Len() = %d, want %d", gotKey.HMACKeyBytes().Len(), opts.HMACKeySizeInBytes)
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	if err := aesctrhmac.RegisterKeyCreator(nil, internalapi.Token{}); err == nil {
+		t.Errorf("aesctrhmac.RegisterKeyCreator(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := aesctrhmac.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first aesctrhmac.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := aesctrhmac.RegisterKeyCreator(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate aesctrhmac.RegisterKeyCreator(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := aesctrhmac.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("aesctrhmac.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	opts := aesctrhmac.ParametersOpts{
+		AESKeySizeInBytes:  16,
+		HMACKeySizeInBytes: 32,
+		IVSizeInBytes:      16,
+		TagSizeInBytes:     16,
+		HashType:           aesctrhmac.SHA256,
+		Variant:            aesctrhmac.VariantTink,
+	}
+	params, err := aesctrhmac.NewParameters(opts)
+	if err != nil {
+		t.Fatalf("aesctrhmac.NewParameters(%v) err = %v, want nil", opts, err)
+	}
+	k, err := aesctrhmac.NewKey(aesctrhmac.KeyOpts{
+		AESKeyBytes:   secretdata.NewBytesFromData(mustDecodeHex(t, "000102030405060708090a0b0c0d0e0f"), insecuresecretdataaccess.Token{}),
+		HMACKeyBytes:  secretdata.NewBytesFromData(mustDecodeHex(t, "101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f"), insecuresecretdataaccess.Token{}),
+		IDRequirement: 0x1234,
+		Parameters:    params,
+	})
+	if err != nil {
+		t.Fatalf("aesctrhmac.NewKey() err = %v, want nil", err)
+	}
+
+	serializedKey, err := c.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeKey(k, internalapi.Token{}) err = %v, want nil", err)
+	}
+	parsedKey, err := c.ParseKey(serializedKey, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseKey(serializedKey, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedKey.Equal(k) {
+		t.Errorf("parsedKey.Equal(k) = false, want true")
+	}
+
+	serializedParams, err := c.SerializeParameters(params, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(%v, internalapi.Token{}) err = %v, want nil", params, err)
+	}
+	parsedParams, err := c.ParseParameters(serializedParams, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseParameters(serializedParams, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedParams.Equal(params) {
+		t.Errorf("parsedParams.Equal(%v) = false, want true", params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	if err := aesctrhmac.RegisterProtoSerialization(nil, internalapi.Token{}); err == nil {
+		t.Errorf("aesctrhmac.RegisterProtoSerialization(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := aesctrhmac.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first aesctrhmac.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := aesctrhmac.RegisterProtoSerialization(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate aesctrhmac.RegisterProtoSerialization(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
 func TestGetKeyManager(t *testing.T) {
 	// From https://tools.ietf.org/html/draft-mcgrew-aead-aes-cbc-hmac-sha2-05.
 	//

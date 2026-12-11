@@ -21,6 +21,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
@@ -38,6 +40,38 @@ func newKeyManager() registry.KeyManager {
 		}
 		return protoKey, nil
 	})
+}
+
+// RegisterPrimitiveConstructor registers the X-AES-GCM [tink.AEAD] primitive
+// constructor on b.
+//
+// It is *NOT* part of the public API.
+func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
+	return config.AddPrimitiveConstructor[*Key, tink.AEAD](b, primitiveConstructor, t)
+}
+
+// RegisterKeyCreator registers the X-AES-GCM key creator on b.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createKey, t)
+}
+
+// RegisterProtoSerialization registers the X-AES-GCM key and parameters
+// serializers and parsers on b.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*Key](b, &keySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, typeURL, &keyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, typeURL, &parametersParser{}, t)
 }
 
 func init() {
