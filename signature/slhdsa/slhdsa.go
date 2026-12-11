@@ -80,13 +80,44 @@ func init() {
 	}
 }
 
-// RegisterPrimitiveConstructors accepts a config object and registers the
-// SLH-DSA primitive constructors to the provided config.
+// RegisterPrimitiveConstructor accepts a config builder and registers the
+// SLH-DSA primitive constructors to it.
 //
 // It is *NOT* part of the public API.
-func RegisterPrimitiveConstructors(c *config.Builder, t internalapi.Token) error {
-	if err := config.AddPrimitiveConstructor[*PrivateKey, tink.Signer](c, signerConstructor, t); err != nil {
+func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddPrimitiveConstructor[*PrivateKey, tink.Signer](b, signerConstructor, t); err != nil {
 		return err
 	}
-	return config.AddPrimitiveConstructor[*PublicKey, tink.Verifier](c, verifierConstructor, t)
+	return config.AddPrimitiveConstructor[*PublicKey, tink.Verifier](b, verifierConstructor, t)
+}
+
+// RegisterKeyCreator accepts a config builder and registers the SLH-DSA key
+// creator to it.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createPrivateKey, t)
+}
+
+// RegisterProtoSerialization accepts a config builder and registers the
+// SLH-DSA proto serializers and parsers to it.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*PublicKey](b, &publicKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, verifierTypeURL, &publicKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*PrivateKey](b, &privateKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, signerTypeURL, &privateKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, signerTypeURL, &parametersParser{}, t)
 }

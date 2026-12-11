@@ -19,6 +19,8 @@ package compositemldsa
 import (
 	"fmt"
 
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
@@ -53,4 +55,46 @@ func init() {
 	if err := keygenregistry.RegisterKeyCreator[*Parameters](createPrivateKey); err != nil {
 		panic(fmt.Sprintf("compositemldsa.init() failed: %v", err))
 	}
+}
+
+// RegisterPrimitiveConstructor accepts a config builder and registers the
+// composite ML-DSA primitive constructors to it.
+//
+// It is *NOT* part of the public API.
+func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddPrimitiveConstructor[*PrivateKey, tink.Signer](b, signerConstructor, t); err != nil {
+		return err
+	}
+	return config.AddPrimitiveConstructor[*PublicKey, tink.Verifier](b, verifierConstructor, t)
+}
+
+// RegisterKeyCreator accepts a config builder and registers the composite
+// ML-DSA key creator to it.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createPrivateKey, t)
+}
+
+// RegisterProtoSerialization accepts a config builder and registers the
+// composite ML-DSA proto serializers and parsers to it.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*PublicKey](b, &publicKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, verifierTypeURL, &publicKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*PrivateKey](b, &privateKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, signerTypeURL, &privateKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, signerTypeURL, &parametersParser{}, t)
 }

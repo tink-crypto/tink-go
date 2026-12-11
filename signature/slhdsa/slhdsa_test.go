@@ -14,11 +14,16 @@
 package slhdsa_test
 
 import (
+	"reflect"
 	"testing"
 
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/signature"
 	"github.com/tink-crypto/tink-go/v2/signature/slhdsa"
+	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
 func TestCreateKeysetHandleFromParameters(t *testing.T) {
@@ -137,5 +142,201 @@ func TestCreateKeysetHandleFromParameters(t *testing.T) {
 				t.Fatalf("anotherVerifier.Verify(%v, %v) err = nil, want error", signatureBytes, message)
 			}
 		})
+	}
+}
+
+func TestRegisterPrimitiveConstructor(t *testing.T) {
+	token := internalapi.Token{}
+	b := config.NewBuilder()
+	if err := slhdsa.RegisterPrimitiveConstructor(b, token); err != nil {
+		t.Fatalf("slhdsa.RegisterPrimitiveConstructor(b, token) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	params, err := slhdsa.NewParameters(slhdsa.SHA2, 64, slhdsa.FastSigning, slhdsa.VariantTink)
+	if err != nil {
+		t.Fatalf("slhdsa.NewParameters(%v, 64, %v, %v) err = %v, want nil", slhdsa.SHA2, slhdsa.FastSigning, slhdsa.VariantTink, err)
+	}
+	const idReq = uint32(0x01020304)
+	createdKey, err := keygenregistry.CreateKey(params, idReq)
+	if err != nil {
+		t.Fatalf("keygenregistry.CreateKey(%v, %#x) err = %v, want nil", params, idReq, err)
+	}
+	privKey, ok := createdKey.(*slhdsa.PrivateKey)
+	if !ok {
+		t.Fatalf("keygenregistry.CreateKey(%v, %#x) = %T, want *slhdsa.PrivateKey", params, idReq, createdKey)
+	}
+	pubKey, err := privKey.PublicKey()
+	if err != nil {
+		t.Fatalf("privKey.PublicKey() err = %v, want nil", err)
+	}
+
+	signerType := reflect.TypeFor[tink.Signer]()
+	verifierType := reflect.TypeFor[tink.Verifier]()
+
+	signerPrim, err := cfg.PrimitiveFromKey(privKey, signerType, token)
+	if err != nil {
+		t.Fatalf("cfg.PrimitiveFromKey(%T, %v) err = %v, want nil", privKey, signerType, err)
+	}
+	signer, ok := signerPrim.(tink.Signer)
+	if !ok {
+		t.Fatalf("cfg.PrimitiveFromKey(%T, %v) = %T, want tink.Signer", privKey, signerType, signerPrim)
+	}
+	verifierPrim, err := cfg.PrimitiveFromKey(pubKey, verifierType, token)
+	if err != nil {
+		t.Fatalf("cfg.PrimitiveFromKey(%T, %v) err = %v, want nil", pubKey, verifierType, err)
+	}
+	verifier, ok := verifierPrim.(tink.Verifier)
+	if !ok {
+		t.Fatalf("cfg.PrimitiveFromKey(%T, %v) = %T, want tink.Verifier", pubKey, verifierType, verifierPrim)
+	}
+
+	data := []byte("data")
+	sig, err := signer.Sign(data)
+	if err != nil {
+		t.Fatalf("signer.Sign(%q) err = %v, want nil", data, err)
+	}
+	if err := verifier.Verify(sig, data); err != nil {
+		t.Errorf("verifier.Verify(%x, %q) err = %v, want nil", sig, data, err)
+	}
+	if _, err := cfg.PrimitiveFromKey(privKey, verifierType, token); err == nil {
+		t.Errorf("cfg.PrimitiveFromKey(%T, %v) err = nil, want error", privKey, verifierType)
+	}
+	if _, err := cfg.PrimitiveFromKey(pubKey, signerType, token); err == nil {
+		t.Errorf("cfg.PrimitiveFromKey(%T, %v) err = nil, want error", pubKey, signerType)
+	}
+}
+
+func TestRegisterPrimitiveConstructorFails(t *testing.T) {
+	token := internalapi.Token{}
+	if err := slhdsa.RegisterPrimitiveConstructor(nil, token); err == nil {
+		t.Errorf("slhdsa.RegisterPrimitiveConstructor(nil, token) err = nil, want error")
+	}
+	b := config.NewBuilder()
+	if err := slhdsa.RegisterPrimitiveConstructor(b, token); err != nil {
+		t.Fatalf("first slhdsa.RegisterPrimitiveConstructor(b, token) err = %v, want nil", err)
+	}
+	if err := slhdsa.RegisterPrimitiveConstructor(b, token); err == nil {
+		t.Errorf("second slhdsa.RegisterPrimitiveConstructor(b, token) err = nil, want error")
+	}
+}
+
+func TestRegisterKeyCreator(t *testing.T) {
+	token := internalapi.Token{}
+	b := config.NewBuilder()
+	if err := slhdsa.RegisterKeyCreator(b, token); err != nil {
+		t.Fatalf("slhdsa.RegisterKeyCreator(b, token) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	params, err := slhdsa.NewParameters(slhdsa.SHA2, 64, slhdsa.FastSigning, slhdsa.VariantTink)
+	if err != nil {
+		t.Fatalf("slhdsa.NewParameters(%v, 64, %v, %v) err = %v, want nil", slhdsa.SHA2, slhdsa.FastSigning, slhdsa.VariantTink, err)
+	}
+	const idReq = uint32(0x01020304)
+	k, err := cfg.KeyFromParameters(params, idReq, token)
+	if err != nil {
+		t.Fatalf("cfg.KeyFromParameters(%v, %#x) err = %v, want nil", params, idReq, err)
+	}
+	privKey, ok := k.(*slhdsa.PrivateKey)
+	if !ok {
+		t.Fatalf("cfg.KeyFromParameters(%v, %#x) = %T, want *slhdsa.PrivateKey", params, idReq, k)
+	}
+	if !privKey.Parameters().Equal(params) {
+		t.Errorf("privKey.Parameters() = %v, want %v", privKey.Parameters(), params)
+	}
+	if gotID, gotRequired := privKey.IDRequirement(); gotID != idReq || !gotRequired {
+		t.Errorf("privKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotRequired, idReq)
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	token := internalapi.Token{}
+	if err := slhdsa.RegisterKeyCreator(nil, token); err == nil {
+		t.Errorf("slhdsa.RegisterKeyCreator(nil, token) err = nil, want error")
+	}
+	b := config.NewBuilder()
+	if err := slhdsa.RegisterKeyCreator(b, token); err != nil {
+		t.Fatalf("first slhdsa.RegisterKeyCreator(b, token) err = %v, want nil", err)
+	}
+	if err := slhdsa.RegisterKeyCreator(b, token); err == nil {
+		t.Errorf("second slhdsa.RegisterKeyCreator(b, token) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	token := internalapi.Token{}
+	b := config.NewBuilder()
+	if err := slhdsa.RegisterProtoSerialization(b, token); err != nil {
+		t.Fatalf("slhdsa.RegisterProtoSerialization(b, token) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	params, err := slhdsa.NewParameters(slhdsa.SHA2, 64, slhdsa.FastSigning, slhdsa.VariantTink)
+	if err != nil {
+		t.Fatalf("slhdsa.NewParameters(%v, 64, %v, %v) err = %v, want nil", slhdsa.SHA2, slhdsa.FastSigning, slhdsa.VariantTink, err)
+	}
+	const idReq = uint32(0x01020304)
+	createdKey, err := keygenregistry.CreateKey(params, idReq)
+	if err != nil {
+		t.Fatalf("keygenregistry.CreateKey(%v, %#x) err = %v, want nil", params, idReq, err)
+	}
+	privKey, ok := createdKey.(*slhdsa.PrivateKey)
+	if !ok {
+		t.Fatalf("keygenregistry.CreateKey(%v, %#x) = %T, want *slhdsa.PrivateKey", params, idReq, createdKey)
+	}
+	pubKey, err := privKey.PublicKey()
+	if err != nil {
+		t.Fatalf("privKey.PublicKey() err = %v, want nil", err)
+	}
+
+	privSer, err := cfg.SerializeKey(privKey, token)
+	if err != nil {
+		t.Fatalf("cfg.SerializeKey(privKey) err = %v, want nil", err)
+	}
+	gotPrivKey, err := cfg.ParseKey(privSer, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseKey(privSer) err = %v, want nil", err)
+	}
+	if !gotPrivKey.Equal(privKey) {
+		t.Errorf("cfg.ParseKey(privSer) = %v, want %v", gotPrivKey, privKey)
+	}
+
+	pubSer, err := cfg.SerializeKey(pubKey, token)
+	if err != nil {
+		t.Fatalf("cfg.SerializeKey(pubKey) err = %v, want nil", err)
+	}
+	gotPubKey, err := cfg.ParseKey(pubSer, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseKey(pubSer) err = %v, want nil", err)
+	}
+	if !gotPubKey.Equal(pubKey) {
+		t.Errorf("cfg.ParseKey(pubSer) = %v, want %v", gotPubKey, pubKey)
+	}
+
+	paramsSer, err := cfg.SerializeParameters(params, token)
+	if err != nil {
+		t.Fatalf("cfg.SerializeParameters(%v) err = %v, want nil", params, err)
+	}
+	gotParams, err := cfg.ParseParameters(paramsSer, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseParameters(paramsSer) err = %v, want nil", err)
+	}
+	if !gotParams.Equal(params) {
+		t.Errorf("cfg.ParseParameters(paramsSer) = %v, want %v", gotParams, params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	token := internalapi.Token{}
+	if err := slhdsa.RegisterProtoSerialization(nil, token); err == nil {
+		t.Errorf("slhdsa.RegisterProtoSerialization(nil, token) err = nil, want error")
+	}
+	b := config.NewBuilder()
+	if err := slhdsa.RegisterProtoSerialization(b, token); err != nil {
+		t.Fatalf("first slhdsa.RegisterProtoSerialization(b, token) err = %v, want nil", err)
+	}
+	if err := slhdsa.RegisterProtoSerialization(b, token); err == nil {
+		t.Errorf("second slhdsa.RegisterProtoSerialization(b, token) err = nil, want error")
 	}
 }

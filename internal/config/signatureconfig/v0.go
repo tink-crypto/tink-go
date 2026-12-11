@@ -48,7 +48,7 @@ func mustCreateConfigV0() config.Config {
 	if err := rsassapss.RegisterPrimitiveConstructor(builder, internalapi.Token{}); err != nil {
 		panic(fmt.Sprintf("mustCreateConfigV0() failed to register RSA-SSA-PSS: %v", err))
 	}
-	if err := slhdsa.RegisterPrimitiveConstructors(builder, internalapi.Token{}); err != nil {
+	if err := slhdsa.RegisterPrimitiveConstructor(builder, internalapi.Token{}); err != nil {
 		panic(fmt.Sprintf("mustCreateConfigV0() failed to register SLH-DSA: %v", err))
 	}
 
