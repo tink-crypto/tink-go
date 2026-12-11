@@ -17,6 +17,9 @@ package rsassapkcs1_test
 import (
 	"testing"
 
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/signature/rsassapkcs1"
 	"github.com/tink-crypto/tink-go/v2/signature"
@@ -115,5 +118,125 @@ func TestCreateKeysetHandleFromParameters(t *testing.T) {
 	}
 	if err := anotherVerifier.Verify(signatureBytes, message); err == nil {
 		t.Fatalf("anotherVerifier.Verify(%v, %v) err = nil, want error", signatureBytes, message)
+	}
+}
+
+func TestRegisterKeyCreator(t *testing.T) {
+	token := internalapi.Token{}
+	b := config.NewBuilder()
+	if err := rsassapkcs1.RegisterKeyCreator(b, token); err != nil {
+		t.Fatalf("rsassapkcs1.RegisterKeyCreator(b, token) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	params, err := rsassapkcs1.NewParameters(2048, rsassapkcs1.SHA256, 65537, rsassapkcs1.VariantTink)
+	if err != nil {
+		t.Fatalf("rsassapkcs1.NewParameters(2048, %v, 65537, %v) err = %v, want nil", rsassapkcs1.SHA256, rsassapkcs1.VariantTink, err)
+	}
+	const idReq = uint32(0x01020304)
+	k, err := cfg.KeyFromParameters(params, idReq, token)
+	if err != nil {
+		t.Fatalf("cfg.KeyFromParameters(%v, %#x) err = %v, want nil", params, idReq, err)
+	}
+	privKey, ok := k.(*rsassapkcs1.PrivateKey)
+	if !ok {
+		t.Fatalf("cfg.KeyFromParameters(%v, %#x) = %T, want *rsassapkcs1.PrivateKey", params, idReq, k)
+	}
+	if !privKey.Parameters().Equal(params) {
+		t.Errorf("privKey.Parameters() = %v, want %v", privKey.Parameters(), params)
+	}
+	if gotID, gotRequired := privKey.IDRequirement(); gotID != idReq || !gotRequired {
+		t.Errorf("privKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotRequired, idReq)
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	token := internalapi.Token{}
+	if err := rsassapkcs1.RegisterKeyCreator(nil, token); err == nil {
+		t.Errorf("rsassapkcs1.RegisterKeyCreator(nil, token) err = nil, want error")
+	}
+	b := config.NewBuilder()
+	if err := rsassapkcs1.RegisterKeyCreator(b, token); err != nil {
+		t.Fatalf("first rsassapkcs1.RegisterKeyCreator(b, token) err = %v, want nil", err)
+	}
+	if err := rsassapkcs1.RegisterKeyCreator(b, token); err == nil {
+		t.Errorf("second rsassapkcs1.RegisterKeyCreator(b, token) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	token := internalapi.Token{}
+	b := config.NewBuilder()
+	if err := rsassapkcs1.RegisterProtoSerialization(b, token); err != nil {
+		t.Fatalf("rsassapkcs1.RegisterProtoSerialization(b, token) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	params, err := rsassapkcs1.NewParameters(2048, rsassapkcs1.SHA256, 65537, rsassapkcs1.VariantTink)
+	if err != nil {
+		t.Fatalf("rsassapkcs1.NewParameters(2048, %v, 65537, %v) err = %v, want nil", rsassapkcs1.SHA256, rsassapkcs1.VariantTink, err)
+	}
+	const idReq = uint32(0x01020304)
+	createdKey, err := keygenregistry.CreateKey(params, idReq)
+	if err != nil {
+		t.Fatalf("keygenregistry.CreateKey(%v, %#x) err = %v, want nil", params, idReq, err)
+	}
+	privKey, ok := createdKey.(*rsassapkcs1.PrivateKey)
+	if !ok {
+		t.Fatalf("keygenregistry.CreateKey(%v, %#x) = %T, want *rsassapkcs1.PrivateKey", params, idReq, createdKey)
+	}
+	pubKey, err := privKey.PublicKey()
+	if err != nil {
+		t.Fatalf("privKey.PublicKey() err = %v, want nil", err)
+	}
+
+	privSer, err := cfg.SerializeKey(privKey, token)
+	if err != nil {
+		t.Fatalf("cfg.SerializeKey(privKey) err = %v, want nil", err)
+	}
+	gotPrivKey, err := cfg.ParseKey(privSer, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseKey(privSer) err = %v, want nil", err)
+	}
+	if !gotPrivKey.Equal(privKey) {
+		t.Errorf("cfg.ParseKey(privSer) = %v, want %v", gotPrivKey, privKey)
+	}
+
+	pubSer, err := cfg.SerializeKey(pubKey, token)
+	if err != nil {
+		t.Fatalf("cfg.SerializeKey(pubKey) err = %v, want nil", err)
+	}
+	gotPubKey, err := cfg.ParseKey(pubSer, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseKey(pubSer) err = %v, want nil", err)
+	}
+	if !gotPubKey.Equal(pubKey) {
+		t.Errorf("cfg.ParseKey(pubSer) = %v, want %v", gotPubKey, pubKey)
+	}
+
+	paramsSer, err := cfg.SerializeParameters(params, token)
+	if err != nil {
+		t.Fatalf("cfg.SerializeParameters(%v) err = %v, want nil", params, err)
+	}
+	gotParams, err := cfg.ParseParameters(paramsSer, token)
+	if err != nil {
+		t.Fatalf("cfg.ParseParameters(paramsSer) err = %v, want nil", err)
+	}
+	if !gotParams.Equal(params) {
+		t.Errorf("cfg.ParseParameters(paramsSer) = %v, want %v", gotParams, params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	token := internalapi.Token{}
+	if err := rsassapkcs1.RegisterProtoSerialization(nil, token); err == nil {
+		t.Errorf("rsassapkcs1.RegisterProtoSerialization(nil, token) err = nil, want error")
+	}
+	b := config.NewBuilder()
+	if err := rsassapkcs1.RegisterProtoSerialization(b, token); err != nil {
+		t.Fatalf("first rsassapkcs1.RegisterProtoSerialization(b, token) err = %v, want nil", err)
+	}
+	if err := rsassapkcs1.RegisterProtoSerialization(b, token); err == nil {
+		t.Errorf("second rsassapkcs1.RegisterProtoSerialization(b, token) err = nil, want error")
 	}
 }
