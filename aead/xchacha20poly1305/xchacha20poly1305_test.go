@@ -169,6 +169,104 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 	}
 }
 
+func TestRegisterKeyCreator(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := xchacha20poly1305.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("xchacha20poly1305.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := xchacha20poly1305.NewParameters(xchacha20poly1305.VariantTink)
+	if err != nil {
+		t.Fatalf("xchacha20poly1305.NewParameters(%v) err = %v, want nil", xchacha20poly1305.VariantTink, err)
+	}
+	const idReq uint32 = 0x1234
+	k, err := c.KeyFromParameters(params, idReq, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) err = %v, want nil", params, idReq, err)
+	}
+	gotKey, ok := k.(*xchacha20poly1305.Key)
+	if !ok {
+		t.Fatalf("c.KeyFromParameters(%v, %#x, internalapi.Token{}) = %T, want *xchacha20poly1305.Key", params, idReq, k)
+	}
+	if !gotKey.Parameters().Equal(params) {
+		t.Errorf("gotKey.Parameters().Equal(%v) = false, want true", params)
+	}
+	if gotID, gotReq := gotKey.IDRequirement(); gotID != idReq || !gotReq {
+		t.Errorf("gotKey.IDRequirement() = (%#x, %v), want (%#x, true)", gotID, gotReq, idReq)
+	}
+	if gotKey.KeyBytes().Len() != 32 {
+		t.Errorf("gotKey.KeyBytes().Len() = %d, want 32", gotKey.KeyBytes().Len())
+	}
+}
+
+func TestRegisterKeyCreatorFails(t *testing.T) {
+	if err := xchacha20poly1305.RegisterKeyCreator(nil, internalapi.Token{}); err == nil {
+		t.Errorf("xchacha20poly1305.RegisterKeyCreator(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := xchacha20poly1305.RegisterKeyCreator(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first xchacha20poly1305.RegisterKeyCreator(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := xchacha20poly1305.RegisterKeyCreator(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate xchacha20poly1305.RegisterKeyCreator(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	cb := config.NewBuilder()
+	if err := xchacha20poly1305.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("xchacha20poly1305.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	c := cb.Build()
+
+	params, err := xchacha20poly1305.NewParameters(xchacha20poly1305.VariantTink)
+	if err != nil {
+		t.Fatalf("xchacha20poly1305.NewParameters(%v) err = %v, want nil", xchacha20poly1305.VariantTink, err)
+	}
+	k, err := xchacha20poly1305.NewKey(secretdata.NewBytesFromData(make([]byte, 32), insecuresecretdataaccess.Token{}), 0x1234, params)
+	if err != nil {
+		t.Fatalf("xchacha20poly1305.NewKey() err = %v, want nil", err)
+	}
+
+	serializedKey, err := c.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeKey(k, internalapi.Token{}) err = %v, want nil", err)
+	}
+	parsedKey, err := c.ParseKey(serializedKey, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseKey(serializedKey, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedKey.Equal(k) {
+		t.Errorf("parsedKey.Equal(k) = false, want true")
+	}
+
+	serializedParams, err := c.SerializeParameters(params, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.SerializeParameters(%v, internalapi.Token{}) err = %v, want nil", params, err)
+	}
+	parsedParams, err := c.ParseParameters(serializedParams, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("c.ParseParameters(serializedParams, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !parsedParams.Equal(params) {
+		t.Errorf("parsedParams.Equal(%v) = false, want true", params)
+	}
+}
+
+func TestRegisterProtoSerializationFails(t *testing.T) {
+	if err := xchacha20poly1305.RegisterProtoSerialization(nil, internalapi.Token{}); err == nil {
+		t.Errorf("xchacha20poly1305.RegisterProtoSerialization(nil, internalapi.Token{}) err = nil, want error")
+	}
+	cb := config.NewBuilder()
+	if err := xchacha20poly1305.RegisterProtoSerialization(cb, internalapi.Token{}); err != nil {
+		t.Fatalf("first xchacha20poly1305.RegisterProtoSerialization(cb, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if err := xchacha20poly1305.RegisterProtoSerialization(cb, internalapi.Token{}); err == nil {
+		t.Errorf("duplicate xchacha20poly1305.RegisterProtoSerialization(cb, internalapi.Token{}) err = nil, want error")
+	}
+}
+
 func TestGetKeyManager(t *testing.T) {
 	// https://github.com/C2SP/wycheproof/blob/b063b4aedae951c69df014cd25fa6d69ae9e8cb9/testvectors/xchacha20_poly1305_test.json#L21
 	keyBytes := secretdata.NewBytesFromData(mustDecodeHex(t, "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"), insecuresecretdataaccess.Token{})
