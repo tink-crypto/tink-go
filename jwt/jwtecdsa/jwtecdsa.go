@@ -16,9 +16,42 @@ package jwtecdsa
 import (
 	"fmt"
 
+	"github.com/tink-crypto/tink-go/v2/internal/config"
+	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 )
+
+// RegisterKeyCreator registers the JWT ECDSA key creator to the provided config
+// builder.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createPrivateKey, t)
+}
+
+// RegisterProtoSerialization registers the JWT ECDSA key and parameters
+// serializers and parsers to the provided config builder.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersParser(b, privateKeyTypeURL, &parametersParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*PublicKey](b, &publicKeySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, publicKeyTypeURL, &publicKeyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeySerializer[*PrivateKey](b, &privateKeySerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddKeyParser(b, privateKeyTypeURL, &privateKeyParser{}, t)
+}
 
 func init() {
 	if err := protoserialization.RegisterParametersSerializer[*Parameters](new(parametersSerializer)); err != nil {
