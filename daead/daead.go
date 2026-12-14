@@ -16,6 +16,14 @@
 //
 // Unlike AEAD, implementations of this interface are not semantically secure, because
 // encrypting the same plaintext always yields the same ciphertext.
+//
+// # Predefined parameters
+//
+// The Deterministic AEAD key type packages provide functions that return
+// commonly used parameters, which can be passed to
+// keyset.NewHandleFromParameters:
+//
+//   - aessiv: Key512Params.
 package daead
 
 import (
