@@ -49,6 +49,31 @@ func RegisterPrimitiveConstructor(c *config.Builder, t internalapi.Token) error 
 	return config.AddPrimitiveConstructor[*Key, tink.MAC](c, primitiveConstructor, t)
 }
 
+// RegisterKeyCreator registers the HMAC key creator with the provided config
+// builder.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createKey, t)
+}
+
+// RegisterProtoSerialization registers the HMAC proto serializers and parsers
+// with the provided config builder.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*Key](b, &keySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, typeURL, &keyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, typeURL, &parametersParser{}, t)
+}
+
 func init() {
 	if err := protoserialization.RegisterKeyParser(typeURL, new(keyParser)); err != nil {
 		panic(fmt.Sprintf("hmac.init() failed: %v", err))
