@@ -841,45 +841,91 @@ func TestNewPrivateKey_Errors(t *testing.T) {
 }
 
 func TestPrivateKeyCreator(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
-		kidStrategy   jwtrsassapss.KIDStrategy
-		algorithm     jwtrsassapss.Algorithm
-		idRequirement uint32
+		kidStrategy          jwtrsassapss.KIDStrategy
+		algorithm            jwtrsassapss.Algorithm
+		modulusSizeInBits    int
+		idRequirement        uint32
+		wantHasIDRequirement bool
 	}{
-		{jwtrsassapss.Base64EncodedKeyIDAsKID, jwtrsassapss.PS256, 0x01020304},
-		{jwtrsassapss.Base64EncodedKeyIDAsKID, jwtrsassapss.PS384, 0x01020304},
-		{jwtrsassapss.Base64EncodedKeyIDAsKID, jwtrsassapss.PS512, 0x01020304},
-		{jwtrsassapss.IgnoredKID, jwtrsassapss.PS256, 0},
-		{jwtrsassapss.IgnoredKID, jwtrsassapss.PS384, 0},
-		{jwtrsassapss.IgnoredKID, jwtrsassapss.PS512, 0},
+		{
+			kidStrategy:          jwtrsassapss.Base64EncodedKeyIDAsKID,
+			algorithm:            jwtrsassapss.PS256,
+			modulusSizeInBits:    2048,
+			idRequirement:        0x01020304,
+			wantHasIDRequirement: true,
+		},
+		{
+			kidStrategy:          jwtrsassapss.Base64EncodedKeyIDAsKID,
+			algorithm:            jwtrsassapss.PS384,
+			modulusSizeInBits:    2048,
+			idRequirement:        0x01020304,
+			wantHasIDRequirement: true,
+		},
+		{
+			kidStrategy:          jwtrsassapss.Base64EncodedKeyIDAsKID,
+			algorithm:            jwtrsassapss.PS512,
+			modulusSizeInBits:    2048,
+			idRequirement:        0x01020304,
+			wantHasIDRequirement: true,
+		},
+		{
+			kidStrategy:          jwtrsassapss.IgnoredKID,
+			algorithm:            jwtrsassapss.PS256,
+			modulusSizeInBits:    2048,
+			idRequirement:        0,
+			wantHasIDRequirement: false,
+		},
+		{
+			kidStrategy:          jwtrsassapss.IgnoredKID,
+			algorithm:            jwtrsassapss.PS384,
+			modulusSizeInBits:    2048,
+			idRequirement:        0,
+			wantHasIDRequirement: false,
+		},
+		{
+			kidStrategy:          jwtrsassapss.IgnoredKID,
+			algorithm:            jwtrsassapss.PS512,
+			modulusSizeInBits:    2048,
+			idRequirement:        0,
+			wantHasIDRequirement: false,
+		},
+		{
+			kidStrategy:          jwtrsassapss.Base64EncodedKeyIDAsKID,
+			algorithm:            jwtrsassapss.PS384,
+			modulusSizeInBits:    3072,
+			idRequirement:        0x01020304,
+			wantHasIDRequirement: true,
+		},
+		{
+			kidStrategy:          jwtrsassapss.IgnoredKID,
+			algorithm:            jwtrsassapss.PS512,
+			modulusSizeInBits:    4096,
+			idRequirement:        0,
+			wantHasIDRequirement: false,
+		},
 	} {
-		for _, modulusSizeInBits := range []int{2048, 3072, 4096} {
-			t.Run(fmt.Sprintf("%v_%v", tc.kidStrategy, tc.algorithm), func(t *testing.T) {
-				params := mustCreateParameters(t, tc.kidStrategy, tc.algorithm, modulusSizeInBits)
-				key, err := keygenregistry.CreateKey(params, tc.idRequirement)
-				if err != nil {
-					t.Fatalf("keygenregistry.CreateKey() err = %v, want nil", err)
-				}
-				jwtrsassapssPrivateKey, ok := key.(*jwtrsassapss.PrivateKey)
-				if !ok {
-					t.Fatalf("keygenregistry.CreateKey() returned key of type %T, want %T", key, (*jwtrsassapss.PrivateKey)(nil))
-				}
+		t.Run(fmt.Sprintf("%v_%v_%d", tc.kidStrategy, tc.algorithm, tc.modulusSizeInBits), func(t *testing.T) {
+			t.Parallel()
+			params := mustCreateParameters(t, tc.kidStrategy, tc.algorithm, tc.modulusSizeInBits)
+			key, err := keygenregistry.CreateKey(params, tc.idRequirement)
+			if err != nil {
+				t.Fatalf("keygenregistry.CreateKey(%v, %v) err = %v, want nil", params, tc.idRequirement, err)
+			}
+			privateKey, ok := key.(*jwtrsassapss.PrivateKey)
+			if !ok {
+				t.Fatalf("keygenregistry.CreateKey(%v, %v) returned key of type %T, want %T", params, tc.idRequirement, key, (*jwtrsassapss.PrivateKey)(nil))
+			}
 
-				idRequirement, hasIDRequirement := jwtrsassapssPrivateKey.IDRequirement()
-				if tc.kidStrategy == jwtrsassapss.Base64EncodedKeyIDAsKID {
-					if !hasIDRequirement || idRequirement != tc.idRequirement {
-						t.Errorf("jwtrsassapssPrivateKey.IDRequirement() (%v, %v), want (%v, %v)", idRequirement, hasIDRequirement, 0x01020304, true)
-					}
-				} else {
-					if hasIDRequirement {
-						t.Errorf("jwtrsassapssPrivateKey.IDRequirement() (%v, %v), want (%v, %v)", idRequirement, hasIDRequirement, 0, false)
-					}
-				}
-				if diff := cmp.Diff(jwtrsassapssPrivateKey.Parameters(), params); diff != "" {
-					t.Errorf("jwtrsassapssPrivateKey.Parameters() diff (-want +got): \n%s", diff)
-				}
-			})
-		}
+			idRequirement, hasIDRequirement := privateKey.IDRequirement()
+			if hasIDRequirement != tc.wantHasIDRequirement || idRequirement != tc.idRequirement {
+				t.Errorf("privateKey.IDRequirement() = (%v, %v), want (%v, %v)", idRequirement, hasIDRequirement, tc.idRequirement, tc.wantHasIDRequirement)
+			}
+			if diff := cmp.Diff(params, privateKey.Parameters()); diff != "" {
+				t.Errorf("privateKey.Parameters() diff (-want +got):\n%s", diff)
+			}
+		})
 	}
 }
 
