@@ -18,41 +18,6 @@ import (
 	"fmt"
 )
 
-// P256SHA256DERParams returns parameters for ECDSA with the following values:
-//   - Curve: NIST P-256
-//   - Hash function: SHA256
-//   - Signature encoding: DER
-//   - Variant: [VariantTink]
-//
-// Replaces signature.ECDSAP256KeyTemplate().
-func P256SHA256DERParams() *Parameters {
-	return mustNewParameters(NistP256, SHA256, DER, VariantTink)
-}
-
-// P256SHA256DERNoPrefixParams returns parameters for ECDSA with the following
-// values:
-//   - Curve: NIST P-256
-//   - Hash function: SHA256
-//   - Signature encoding: DER
-//   - Variant: [VariantNoPrefix]
-//
-// Replaces signature.ECDSAP256KeyWithoutPrefixTemplate().
-func P256SHA256DERNoPrefixParams() *Parameters {
-	return mustNewParameters(NistP256, SHA256, DER, VariantNoPrefix)
-}
-
-// P256SHA256IEEEP1363NoPrefixParams returns parameters for ECDSA with the
-// following values:
-//   - Curve: NIST P-256
-//   - Hash function: SHA256
-//   - Signature encoding: IEEE P1363
-//   - Variant: [VariantNoPrefix]
-//
-// Replaces signature.ECDSAP256RawKeyTemplate().
-func P256SHA256IEEEP1363NoPrefixParams() *Parameters {
-	return mustNewParameters(NistP256, SHA256, IEEEP1363, VariantNoPrefix)
-}
-
 // P384SHA384DERParams returns parameters for ECDSA with the following values:
 //   - Curve: NIST P-384
 //   - Hash function: SHA384

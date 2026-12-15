@@ -40,6 +40,24 @@ import (
 	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
+func mustNewECDSAParameters(t *testing.T, curveType ecdsa.CurveType, hashType ecdsa.HashType, encoding ecdsa.SignatureEncoding, variant ecdsa.Variant) *ecdsa.Parameters {
+	t.Helper()
+	p, err := ecdsa.NewParameters(curveType, hashType, encoding, variant)
+	if err != nil {
+		t.Fatalf("ecdsa.NewParameters(%v, %v, %v, %v) err = %v, want nil", curveType, hashType, encoding, variant, err)
+	}
+	return p
+}
+
+func mustNewEd25519Parameters(t *testing.T, variant ed25519.Variant) *ed25519.Parameters {
+	t.Helper()
+	p, err := ed25519.NewParameters(variant)
+	if err != nil {
+		t.Fatalf("ed25519.NewParameters(%v) err = %v, want nil", variant, err)
+	}
+	return &p
+}
+
 func mustNewMLDSAParameters(t *testing.T, instance mldsa.Instance, variant mldsa.Variant) *mldsa.Parameters {
 	t.Helper()
 	p, err := mldsa.NewParameters(instance, variant)
@@ -75,10 +93,10 @@ func TestConfig2026SignAndVerify(t *testing.T) {
 		name   string
 		params key.Parameters
 	}{
-		{name: "ecdsa_p256_der_tink", params: ecdsa.P256SHA256DERParams()},
-		{name: "ecdsa_p256_ieee_p1363_no_prefix", params: ecdsa.P256SHA256IEEEP1363NoPrefixParams()},
-		{name: "ed25519_tink", params: ed25519.TinkParams()},
-		{name: "ed25519_no_prefix", params: ed25519.NoPrefixParams()},
+		{name: "ecdsa_p256_der_tink", params: mustNewECDSAParameters(t, ecdsa.NistP256, ecdsa.SHA256, ecdsa.DER, ecdsa.VariantTink)},
+		{name: "ecdsa_p256_ieee_p1363_no_prefix", params: mustNewECDSAParameters(t, ecdsa.NistP256, ecdsa.SHA256, ecdsa.IEEEP1363, ecdsa.VariantNoPrefix)},
+		{name: "ed25519_tink", params: mustNewEd25519Parameters(t, ed25519.VariantTink)},
+		{name: "ed25519_no_prefix", params: mustNewEd25519Parameters(t, ed25519.VariantNoPrefix)},
 		{name: "rsassapkcs1_mod3072_sha256_tink", params: rsassapkcs1.Mod3072SHA256Params()},
 		{name: "rsassapss_mod3072_sha256_tink", params: rsassapss.Mod3072SHA256Params()},
 		{name: "mldsa65_tink", params: mustNewMLDSAParameters(t, mldsa.MLDSA65, mldsa.VariantTink)},

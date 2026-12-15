@@ -144,7 +144,11 @@ func TestConfig2026RejectsUnregisteredAlgorithms(t *testing.T) {
 	cfg := aeadconfig.Config2026()
 	edCfg := mustNewEd25519Config(t)
 	token := internalapi.Token{}
-	edParams := ed25519.TinkParams()
+	edParamsValue, err := ed25519.NewParameters(ed25519.VariantTink)
+	if err != nil {
+		t.Fatalf("ed25519.NewParameters(%v) err = %v, want nil", ed25519.VariantTink, err)
+	}
+	edParams := &edParamsValue
 
 	edHandle, err := keyset.NewHandleFromParameters(edParams, edCfg)
 	if err != nil {

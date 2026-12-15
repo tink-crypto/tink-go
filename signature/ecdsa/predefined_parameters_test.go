@@ -30,21 +30,6 @@ func TestPredefinedParameters(t *testing.T) {
 		template *tinkpb.KeyTemplate
 	}{
 		{
-			name:     "P256SHA256DERParams",
-			params:   ecdsa.P256SHA256DERParams(),
-			template: signature.ECDSAP256KeyTemplate(),
-		},
-		{
-			name:     "P256SHA256DERNoPrefixParams",
-			params:   ecdsa.P256SHA256DERNoPrefixParams(),
-			template: signature.ECDSAP256KeyWithoutPrefixTemplate(),
-		},
-		{
-			name:     "P256SHA256IEEEP1363NoPrefixParams",
-			params:   ecdsa.P256SHA256IEEEP1363NoPrefixParams(),
-			template: signature.ECDSAP256RawKeyTemplate(),
-		},
-		{
 			name:     "P384SHA384DERParams",
 			params:   ecdsa.P384SHA384DERParams(),
 			template: signature.ECDSAP384SHA384KeyTemplate(),
