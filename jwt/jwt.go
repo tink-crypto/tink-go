@@ -13,6 +13,19 @@
 // limitations under the License.
 
 // Package jwt implements a subset of JSON Web Token (JWT) as defined by RFC 7519 (https://tools.ietf.org/html/rfc7519) that is considered safe and most often used.
+//
+// # Predefined parameters
+//
+// The jwthmac key type package provides functions that return commonly used
+// parameters, which can be passed to keyset.NewHandleFromParameters:
+// HS256Params, HS256IgnoredKIDParams, HS384Params, HS384IgnoredKIDParams,
+// HS512Params and HS512IgnoredKIDParams.
+//
+// Functions without a suffix use the Base64EncodedKeyIDAsKID KID strategy and
+// replace the corresponding key templates (e.g. jwthmac.HS256Params replaces
+// HS256Template). Functions with the IgnoredKID suffix use the IgnoredKID KID
+// strategy and replace the corresponding Raw key templates (e.g.
+// jwthmac.HS256IgnoredKIDParams replaces RawHS256Template).
 package jwt
 
 import (
