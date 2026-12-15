@@ -513,7 +513,11 @@ func (h *Handle) Public() (*Handle, error) {
 // String returns a string representation of the managed keyset.
 // The result does not contain any sensitive key material.
 func (h *Handle) String() string {
-	c, err := prototext.MarshalOptions{}.Marshal(h.KeysetInfo())
+	info, err := entriesToKeysetInfo(h.entries)
+	if err != nil {
+		panic(err)
+	}
+	c, err := prototext.MarshalOptions{}.Marshal(info)
 	if err != nil {
 		return ""
 	}
@@ -589,6 +593,12 @@ func entriesToKeysetInfo(entries []*Entry) (*tinkpb.KeysetInfo, error) {
 // keyset.
 //
 // The result does not contain any sensitive key material.
+//
+// Deprecated: Use [Handle.Primary], [Handle.Entry], [Handle.Len], and
+// [Handle.Equal] to inspect keyset metadata without proto serialization. If you
+// specifically need a [*tinkpb.KeysetInfo] proto (for example, key type URLs or
+// output prefix types), use [protokeysetformat.KeysetInfo] with an explicit
+// configuration.
 func (h *Handle) KeysetInfo() *tinkpb.KeysetInfo {
 	keysetInfo, err := entriesToKeysetInfo(h.entries)
 	if err != nil {

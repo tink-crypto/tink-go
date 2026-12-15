@@ -592,8 +592,12 @@ func TestAsymmetricKeysHandleFromParameters(t *testing.T) {
 			if !privateKey.Parameters().Equal(params) {
 				t.Errorf("privateKey.Parameters() = %v, want %v", privateKey.Parameters(), params)
 			}
-			if got, want := handle.KeysetInfo().GetKeyInfo()[0].GetTypeUrl(), testOnlyPrivateKeyTypeURL; got != want {
-				t.Errorf("handle.KeysetInfo().GetKeyInfo()[0].GetTypeUrl() = %q, want %q", got, want)
+			serializedPrivateKey, err := protoserialization.SerializeKey(privateKey)
+			if err != nil {
+				t.Fatalf("protoserialization.SerializeKey(%v) err = %v, want nil", privateKey, err)
+			}
+			if got, want := serializedPrivateKey.KeyData().GetTypeUrl(), testOnlyPrivateKeyTypeURL; got != want {
+				t.Errorf("serializedPrivateKey.KeyData().GetTypeUrl() = %q, want %q", got, want)
 			}
 
 			publicHandle, err := handle.Public()
@@ -607,8 +611,12 @@ func TestAsymmetricKeysHandleFromParameters(t *testing.T) {
 			if want := mustGetPublicKey(t, privateKey); !publicKey.Equal(want) {
 				t.Errorf("publicHandle.Primary().Key() = %v, want %v", publicKey, want)
 			}
-			if got, want := publicHandle.KeysetInfo().GetKeyInfo()[0].GetTypeUrl(), testOnlyPublicKeyTypeURL; got != want {
-				t.Errorf("publicHandle.KeysetInfo().GetKeyInfo()[0].GetTypeUrl() = %q, want %q", got, want)
+			serializedPublicKey, err := protoserialization.SerializeKey(publicKey)
+			if err != nil {
+				t.Fatalf("protoserialization.SerializeKey(%v) err = %v, want nil", publicKey, err)
+			}
+			if got, want := serializedPublicKey.KeyData().GetTypeUrl(), testOnlyPublicKeyTypeURL; got != want {
+				t.Errorf("serializedPublicKey.KeyData().GetTypeUrl() = %q, want %q", got, want)
 			}
 		})
 	}
