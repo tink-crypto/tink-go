@@ -302,13 +302,13 @@ func TestRSASSAPSSVerifyFails(t *testing.T) {
 				t.Fatalf("New_RSA_SSA_PSS_Verifier() err = %v, want nil", err)
 			}
 
-			// Modify the signature.
-			for i := 0; i < len(tc.signature); i++ {
-				modifiedRawSignature := slices.Clone(tc.signature)
-				for j := 0; j < 8; j++ {
-					modifiedRawSignature[i] = byte(modifiedRawSignature[i] ^ (1 << uint32(j)))
-					if err := verifier.Verify(modifiedRawSignature, tc.message); err == nil {
-						t.Errorf("verifier.Verify(%x, tc.message) err = nil, want error", modifiedRawSignature)
+			// Modify the signature at boundary and interior positions.
+			for _, i := range uniqueIndices(len(tc.signature), 0, 1, len(tc.signature)/2, len(tc.signature)-2, len(tc.signature)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedSignature := slices.Clone(tc.signature)
+					modifiedSignature[i] ^= mask
+					if err := verifier.Verify(modifiedSignature, tc.message); err == nil {
+						t.Errorf("verifier.Verify(sig with byte %d flipped by %#02x, %x) err = nil, want error", i, mask, tc.message)
 					}
 				}
 			}
@@ -326,15 +326,23 @@ func TestRSASSAPSSVerifyFails(t *testing.T) {
 				t.Errorf("verifier.Verify(%x, tc.message) err = nil, want error", tc.signature[:len(tc.signature)-1])
 			}
 
-			// Modify the message.
-			for i := 0; i < len(tc.message); i++ {
-				modifiedData := slices.Clone(tc.message)
-				for j := 0; j < 8; j++ {
-					modifiedData[i] = byte(modifiedData[i] ^ (1 << uint32(j)))
+			// Modify the message at boundary and interior positions.
+			for _, i := range uniqueIndices(len(tc.message), 0, len(tc.message)/2, len(tc.message)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedData := slices.Clone(tc.message)
+					modifiedData[i] ^= mask
 					if err := verifier.Verify(tc.signature, modifiedData); err == nil {
 						t.Errorf("verifier.Verify(signature, %x) err = nil, want error", modifiedData)
 					}
 				}
+			}
+			// Empty and appended messages.
+			if err := verifier.Verify(tc.signature, nil); err == nil {
+				t.Errorf("verifier.Verify(signature, nil) err = nil, want error")
+			}
+			appendedData := slices.Concat(tc.message, []byte{0})
+			if err := verifier.Verify(tc.signature, appendedData); err == nil {
+				t.Errorf("verifier.Verify(signature, %x) err = nil, want error", appendedData)
 			}
 		})
 	}

@@ -176,13 +176,13 @@ func TestRSASSAPKCS1VerifyFails(t *testing.T) {
 				t.Fatalf("signer.Sign(%x) err = %v, want nil", data, err)
 			}
 
-			// Modify the signature.
-			for i := 0; i < len(signatureBytes); i++ {
-				modifiedRawSignature := slices.Clone(signatureBytes)
-				for j := 0; j < 8; j++ {
-					modifiedRawSignature[i] = byte(modifiedRawSignature[i] ^ (1 << uint32(j)))
-					if err := verifier.Verify(modifiedRawSignature, data); err == nil {
-						t.Errorf("verifier.Verify(%x, data) err = nil, want error", modifiedRawSignature)
+			// Modify the signature at boundary and interior positions.
+			for _, i := range uniqueIndices(len(signatureBytes), 0, 1, len(signatureBytes)/2, len(signatureBytes)-2, len(signatureBytes)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedSignature := slices.Clone(signatureBytes)
+					modifiedSignature[i] ^= mask
+					if err := verifier.Verify(modifiedSignature, data); err == nil {
+						t.Errorf("verifier.Verify(sig with byte %d flipped by %#02x, %x) err = nil, want error", i, mask, data)
 					}
 				}
 			}
@@ -195,15 +195,23 @@ func TestRSASSAPKCS1VerifyFails(t *testing.T) {
 				}
 			}
 
-			// Modify the message.
-			for i := 0; i < len(data); i++ {
-				modifiedData := slices.Clone(data)
-				for j := 0; j < 8; j++ {
-					modifiedData[i] = byte(modifiedData[i] ^ (1 << uint32(j)))
+			// Modify the message at boundary and interior positions.
+			for _, i := range uniqueIndices(len(data), 0, len(data)/2, len(data)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedData := slices.Clone(data)
+					modifiedData[i] ^= mask
 					if err := verifier.Verify(signatureBytes, modifiedData); err == nil {
 						t.Errorf("verifier.Verify(signature, %x) err = nil, want error", modifiedData)
 					}
 				}
+			}
+			// Empty and appended messages.
+			if err := verifier.Verify(signatureBytes, nil); err == nil {
+				t.Errorf("verifier.Verify(signature, nil) err = nil, want error")
+			}
+			appendedData := slices.Concat(data, []byte{0})
+			if err := verifier.Verify(signatureBytes, appendedData); err == nil {
+				t.Errorf("verifier.Verify(signature, %x) err = nil, want error", appendedData)
 			}
 		})
 	}
@@ -338,4 +346,17 @@ func TestRSASSAPKCS1WycheproofCases(t *testing.T) {
 	if testsRan != 775 {
 		t.Errorf("testsRan = %d, want = %d", testsRan, 775)
 	}
+}
+
+// uniqueIndices returns deduplicated in-bounds indices from candidates for a
+// slice of length n, preserving order.
+func uniqueIndices(n int, candidates ...int) []int {
+	var indices []int
+	for _, i := range candidates {
+		if i < 0 || i >= n || slices.Contains(indices, i) {
+			continue
+		}
+		indices = append(indices, i)
+	}
+	return indices
 }

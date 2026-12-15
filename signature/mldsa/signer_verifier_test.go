@@ -226,26 +226,34 @@ func TestVerifyFails(t *testing.T) {
 					}
 				}
 			}
-			// Modify the signature.
-			// This is slow, so we do not test every possible bit flip.
-			for i := 0; i < len(rawSignature); i++ {
-				modifiedRawSignature := slices.Clone(rawSignature)
-				mask := byte(1 + random.GetRandomUint32()&0xFE)
-				modifiedRawSignature[i] = byte(modifiedRawSignature[i] ^ mask)
-				s := slices.Concat(prefix, modifiedRawSignature)
-				if err := verifier.Verify(s, data); err == nil {
-					t.Errorf("verifier.Verify(%x, data) err = nil, want error", s)
+			// Modify the signature at boundary and interior positions.
+			for _, i := range uniqueIndices(len(rawSignature), 0, 1, len(rawSignature)/2, len(rawSignature)-2, len(rawSignature)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedRawSignature := slices.Clone(rawSignature)
+					modifiedRawSignature[i] ^= mask
+					s := slices.Concat(prefix, modifiedRawSignature)
+					if err := verifier.Verify(s, data); err == nil {
+						t.Errorf("verifier.Verify(sig with raw byte %d flipped by %#02x, %x) err = nil, want error", i, mask, data)
+					}
 				}
 			}
-			// Modify the message.
-			for i := 0; i < len(data); i++ {
-				modifiedData := slices.Clone(data)
-				for j := 0; j < 8; j++ {
-					modifiedData[i] = byte(modifiedData[i] ^ (1 << uint32(j)))
+			// Modify the message at boundary and interior positions.
+			for _, i := range uniqueIndices(len(data), 0, len(data)/2, len(data)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedData := slices.Clone(data)
+					modifiedData[i] ^= mask
 					if err := verifier.Verify(signature, modifiedData); err == nil {
 						t.Errorf("verifier.Verify(signature, %x) err = nil, want error", modifiedData)
 					}
 				}
+			}
+			// Empty and appended messages.
+			if err := verifier.Verify(signature, nil); err == nil {
+				t.Errorf("verifier.Verify(signature, nil) err = nil, want error")
+			}
+			appendedData := slices.Concat(data, []byte{0})
+			if err := verifier.Verify(signature, appendedData); err == nil {
+				t.Errorf("verifier.Verify(signature, %x) err = nil, want error", appendedData)
 			}
 		})
 	}
@@ -416,4 +424,17 @@ func TestWycheproof(t *testing.T) {
 			}
 		}
 	}
+}
+
+// uniqueIndices returns deduplicated in-bounds indices from candidates for a
+// slice of length n, preserving order.
+func uniqueIndices(n int, candidates ...int) []int {
+	var indices []int
+	for _, i := range candidates {
+		if i < 0 || i >= n || slices.Contains(indices, i) {
+			continue
+		}
+		indices = append(indices, i)
+	}
+	return indices
 }

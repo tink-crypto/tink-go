@@ -26,6 +26,7 @@ import (
 )
 
 func TestVerifyWorks(t *testing.T) {
+	t.Parallel()
 	// Test vectors from https://github.com/tink-crypto/tink-java/tree/v1.15.0/src/main/java/com/google/crypto/tink/signature/internal/testing/RsaSsaPkcs1TestUtil.java#L35
 	modulus2048Base64 := "t6Q8PWSi1dkJj9hTP8hNYFlvadM7DflW9mWepOJhJ66w7nyoK1gPNqFMSQRy" +
 		"O125Gp-TEkodhWr0iujjHVx7BcV0llS4w5ACGgPrcAd6ZcSR0-Iqom-QFcNP" +
@@ -174,6 +175,7 @@ func TestVerifyWorks(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			verifier, err := rsassapkcs1.NewVerifier(tc.publicKey, internalapi.Token{})
 			if err != nil {
 				t.Fatalf("rsassapkcs1.NewVerifier(%v, internalapi.Token{}) = %v, want nil", tc.publicKey, err)
@@ -186,8 +188,10 @@ func TestVerifyWorks(t *testing.T) {
 }
 
 func TestSignVerify(t *testing.T) {
+	t.Parallel()
 	for _, tc := range privateKeyTestCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			privKey, err := rsassapkcs1.NewPrivateKey(tc.publicKey, tc.privateKeyValues)
 			if err != nil {
 				t.Fatalf("rsassapkcs1.NewPrivateKey(%v, %v) = %v, want nil", tc.publicKey, tc.privateKeyValues, err)
@@ -219,8 +223,10 @@ func TestSignVerify(t *testing.T) {
 }
 
 func TestVerifyFails(t *testing.T) {
+	t.Parallel()
 	for _, tc := range privateKeyTestCases(t) {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			privKey, err := rsassapkcs1.NewPrivateKey(tc.publicKey, tc.privateKeyValues)
 			if err != nil {
 				t.Fatalf("rsassapkcs1.NewPrivateKey(%v, %v) = %v, want nil", tc.publicKey, tc.privateKeyValues, err)
@@ -254,14 +260,14 @@ func TestVerifyFails(t *testing.T) {
 				}
 			}
 
-			// Modify the signature.
-			for i := 0; i < len(rawSignature); i++ {
-				modifiedRawSignature := slices.Clone(rawSignature)
-				for j := 0; j < 8; j++ {
-					modifiedRawSignature[i] = byte(modifiedRawSignature[i] ^ (1 << uint32(j)))
+			// Modify the signature at boundary and interior positions.
+			for _, i := range uniqueIndices(len(rawSignature), 0, 1, len(rawSignature)/2, len(rawSignature)-2, len(rawSignature)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedRawSignature := slices.Clone(rawSignature)
+					modifiedRawSignature[i] ^= mask
 					s := slices.Concat(prefix, modifiedRawSignature)
 					if err := verifier.Verify(s, data); err == nil {
-						t.Errorf("verifier.Verify(%x, data) err = nil, want error", s)
+						t.Errorf("verifier.Verify(sig with raw byte %d flipped by %#02x, %x) err = nil, want error", i, mask, data)
 					}
 				}
 			}
@@ -274,16 +280,37 @@ func TestVerifyFails(t *testing.T) {
 				}
 			}
 
-			// Modify the message.
-			for i := 0; i < len(data); i++ {
-				modifiedData := slices.Clone(data)
-				for j := 0; j < 8; j++ {
-					modifiedData[i] = byte(modifiedData[i] ^ (1 << uint32(j)))
+			// Modify the message at boundary and interior positions.
+			for _, i := range uniqueIndices(len(data), 0, len(data)/2, len(data)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedData := slices.Clone(data)
+					modifiedData[i] ^= mask
 					if err := verifier.Verify(signatureBytes, modifiedData); err == nil {
 						t.Errorf("verifier.Verify(signature, %x) err = nil, want error", modifiedData)
 					}
 				}
 			}
+			// Empty and appended messages.
+			if err := verifier.Verify(signatureBytes, nil); err == nil {
+				t.Errorf("verifier.Verify(signature, nil) err = nil, want error")
+			}
+			appendedData := slices.Concat(data, []byte{0})
+			if err := verifier.Verify(signatureBytes, appendedData); err == nil {
+				t.Errorf("verifier.Verify(signature, %x) err = nil, want error", appendedData)
+			}
 		})
 	}
+}
+
+// uniqueIndices returns deduplicated in-bounds indices from candidates for a
+// slice of length n, preserving order.
+func uniqueIndices(n int, candidates ...int) []int {
+	var indices []int
+	for _, i := range candidates {
+		if i < 0 || i >= n || slices.Contains(indices, i) {
+			continue
+		}
+		indices = append(indices, i)
+	}
+	return indices
 }

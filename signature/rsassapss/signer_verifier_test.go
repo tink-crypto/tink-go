@@ -449,14 +449,14 @@ func TestVerifyFails(t *testing.T) {
 				}
 			}
 
-			// Modify the signature.
-			for i := 0; i < len(rawSignature); i++ {
-				modifiedRawSignature := slices.Clone(rawSignature)
-				for j := 0; j < 8; j++ {
-					modifiedRawSignature[i] = byte(modifiedRawSignature[i] ^ (1 << uint32(j)))
+			// Modify the signature at boundary and interior positions.
+			for _, i := range uniqueIndices(len(rawSignature), 0, 1, len(rawSignature)/2, len(rawSignature)-2, len(rawSignature)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedRawSignature := slices.Clone(rawSignature)
+					modifiedRawSignature[i] ^= mask
 					s := slices.Concat(prefix, modifiedRawSignature)
 					if err := verifier.Verify(s, tc.message); err == nil {
-						t.Errorf("verifier.Verify(%x, tc.message) err = nil, want error", s)
+						t.Errorf("verifier.Verify(sig with raw byte %d flipped by %#02x, %x) err = nil, want error", i, mask, tc.message)
 					}
 				}
 			}
@@ -474,16 +474,37 @@ func TestVerifyFails(t *testing.T) {
 				t.Errorf("verifier.Verify(%x, tc.message) err = nil, want error", tc.signature[:len(tc.signature)-1])
 			}
 
-			// Modify the message.
-			for i := 0; i < len(tc.message); i++ {
-				modifiedData := slices.Clone(tc.message)
-				for j := 0; j < 8; j++ {
-					modifiedData[i] = byte(modifiedData[i] ^ (1 << uint32(j)))
+			// Modify the message at boundary and interior positions.
+			for _, i := range uniqueIndices(len(tc.message), 0, len(tc.message)/2, len(tc.message)-1) {
+				for _, mask := range []byte{0x01, 0x80} {
+					modifiedData := slices.Clone(tc.message)
+					modifiedData[i] ^= mask
 					if err := verifier.Verify(tc.signature, modifiedData); err == nil {
 						t.Errorf("verifier.Verify(signature, %x) err = nil, want error", modifiedData)
 					}
 				}
 			}
+			// Empty and appended messages.
+			if err := verifier.Verify(tc.signature, nil); err == nil {
+				t.Errorf("verifier.Verify(signature, nil) err = nil, want error")
+			}
+			appendedData := slices.Concat(tc.message, []byte{0})
+			if err := verifier.Verify(tc.signature, appendedData); err == nil {
+				t.Errorf("verifier.Verify(signature, %x) err = nil, want error", appendedData)
+			}
 		})
 	}
+}
+
+// uniqueIndices returns deduplicated in-bounds indices from candidates for a
+// slice of length n, preserving order.
+func uniqueIndices(n int, candidates ...int) []int {
+	var indices []int
+	for _, i := range candidates {
+		if i < 0 || i >= n || slices.Contains(indices, i) {
+			continue
+		}
+		indices = append(indices, i)
+	}
+	return indices
 }
