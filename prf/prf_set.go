@@ -13,6 +13,15 @@
 // limitations under the License.
 
 // Package prf contains utilities to calculate pseudo random function families.
+//
+// # Predefined parameters
+//
+// The PRF key type packages provide functions that return commonly used
+// parameters, which can be passed to keyset.NewHandleFromParameters:
+//
+//   - hmacprf: Key256SHA256Params and Key512SHA512Params.
+//   - hkdfprf: Key256SHA256Params.
+//   - aescmacprf: Key256Params.
 package prf
 
 import (
