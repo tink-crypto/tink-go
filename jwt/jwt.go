@@ -16,10 +16,13 @@
 //
 // # Predefined parameters
 //
-// The jwthmac key type package provides functions that return commonly used
+// The JWT key type packages provide functions that return commonly used
 // parameters, which can be passed to keyset.NewHandleFromParameters:
-// HS256Params, HS256IgnoredKIDParams, HS384Params, HS384IgnoredKIDParams,
-// HS512Params and HS512IgnoredKIDParams.
+//
+//   - jwthmac: HS256Params, HS256IgnoredKIDParams, HS384Params,
+//     HS384IgnoredKIDParams, HS512Params and HS512IgnoredKIDParams.
+//   - jwtecdsa: ES384Params, ES384IgnoredKIDParams, ES512Params and
+//     ES512IgnoredKIDParams.
 //
 // Functions without a suffix use the Base64EncodedKeyIDAsKID KID strategy and
 // replace the corresponding key templates (e.g. jwthmac.HS256Params replaces
