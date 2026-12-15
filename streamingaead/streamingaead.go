@@ -16,6 +16,16 @@
 //
 // AEAD encryption assures the confidentiality and authenticity of the data.
 // This primitive is CPA secure.
+//
+// # Predefined parameters
+//
+// The Streaming AEAD key type packages provide functions that return commonly
+// used parameters, which can be passed to keyset.NewHandleFromParameters:
+//
+//   - aesgcmhkdf: Key128Segment4KBParams, Key128Segment1MBParams,
+//     Key256Segment4KBParams and Key256Segment1MBParams.
+//   - aesctrhmac: Key128Segment4KBParams, Key128Segment1MBParams,
+//     Key256Segment4KBParams and Key256Segment1MBParams.
 package streamingaead
 
 import (
