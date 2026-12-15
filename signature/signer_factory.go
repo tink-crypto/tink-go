@@ -78,6 +78,9 @@ func NewSignerWithConfig(handle *keyset.Handle, config keyset.PrimitivesConfig) 
 
 // NewSigner returns a [tink.Signer] primitive from the given
 // [keyset.Handle].
+//
+// Deprecated: Use [NewSignerWithConfig] with signatureconfig.Config2026()
+// instead.
 func NewSigner(handle *keyset.Handle) (tink.Signer, error) {
 	return NewSignerWithConfig(handle, &registryconfig.RegistryConfig{})
 }

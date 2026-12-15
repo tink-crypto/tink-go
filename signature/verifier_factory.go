@@ -83,6 +83,9 @@ func NewVerifierWithConfig(handle *keyset.Handle, config keyset.PrimitivesConfig
 
 // NewVerifier returns a [tink.Verifier] primitive from the given
 // [keyset.Handle].
+//
+// Deprecated: Use [NewVerifierWithConfig] with signatureconfig.Config2026()
+// instead.
 func NewVerifier(handle *keyset.Handle) (tink.Verifier, error) {
 	return NewVerifierWithConfig(handle, &registryconfig.RegistryConfig{})
 }

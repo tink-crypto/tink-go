@@ -27,6 +27,8 @@ import (
 )
 
 // New returns an AEAD primitive from the given keyset handle.
+//
+// Deprecated: Use [NewWithConfig] with aeadconfig.Config2026() instead.
 func New(handle *keyset.Handle) (tink.AEAD, error) {
 	return NewWithConfig(handle, &registryconfig.RegistryConfig{})
 }
