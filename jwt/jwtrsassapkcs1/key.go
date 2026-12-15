@@ -238,8 +238,14 @@ func createPrivateKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 	if !ok {
 		return nil, fmt.Errorf("jwtrsassapkcs1.createPrivateKey: invalid parameters type: want %T, got %T", (*Parameters)(nil), p)
 	}
+	if jwtRSASSAPKCS1Params == nil {
+		return nil, fmt.Errorf("jwtrsassapkcs1.createPrivateKey: parameters cannot be nil")
+	}
 	if jwtRSASSAPKCS1Params.KIDStrategy() == CustomKID {
 		return nil, fmt.Errorf("jwtrsassapkcs1.createPrivateKey: key generation is not supported for strategy %v", jwtRSASSAPKCS1Params.KIDStrategy())
+	}
+	if !jwtRSASSAPKCS1Params.HasIDRequirement() && idRequirement != 0 {
+		return nil, fmt.Errorf("jwtrsassapkcs1.createPrivateKey: ID requirement must be 0 if ID is not required")
 	}
 	rsaKey, err := rsa.GenerateKey(rand.Reader, int(jwtRSASSAPKCS1Params.ModulusSizeInBits()))
 	if err != nil {

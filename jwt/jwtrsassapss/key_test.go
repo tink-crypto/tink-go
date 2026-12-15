@@ -949,3 +949,21 @@ func TestPrivateKeyCreator_Errors(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivateKeyCreator_FailsWithInvalidIDRequirement(t *testing.T) {
+	const idRequirement uint32 = 0x01020304
+	for _, algorithm := range []jwtrsassapss.Algorithm{jwtrsassapss.PS256, jwtrsassapss.PS384, jwtrsassapss.PS512} {
+		t.Run(algorithm.String(), func(t *testing.T) {
+			params := mustCreateParameters(t, jwtrsassapss.IgnoredKID, algorithm, 4096)
+			if _, err := keygenregistry.CreateKey(params, idRequirement); err == nil {
+				t.Errorf("keygenregistry.CreateKey(%v, %#x) err = nil, want error", params, idRequirement)
+			}
+		})
+	}
+}
+
+func TestPrivateKeyCreator_FailsWithNilParameters(t *testing.T) {
+	if _, err := keygenregistry.CreateKey((*jwtrsassapss.Parameters)(nil), 0); err == nil {
+		t.Errorf("keygenregistry.CreateKey((*jwtrsassapss.Parameters)(nil), 0) err = nil, want error")
+	}
+}

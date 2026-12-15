@@ -374,11 +374,17 @@ func createPrivateKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 	if !ok {
 		return nil, fmt.Errorf("invalid parameters type: %T", p)
 	}
+	if rsaSSAPSSParams == nil {
+		return nil, fmt.Errorf("parameters cannot be nil")
+	}
 
 	hashAlg := rsaSSAPSSParams.SigHashType().String()
 	exp := new(big.Int).SetUint64(uint64(rsaSSAPSSParams.PublicExponent())).Bytes()
 	if err := signature.ValidateRSAPublicKeyParams(hashAlg, rsaSSAPSSParams.ModulusSizeBits(), exp); err != nil {
 		return nil, fmt.Errorf("invalid parameters: %w", err)
+	}
+	if !rsaSSAPSSParams.HasIDRequirement() && idRequirement != 0 {
+		return nil, fmt.Errorf("key ID must be zero for VariantNoPrefix")
 	}
 
 	rsaKey, err := rsa.GenerateKey(rand.Reader, int(rsaSSAPSSParams.ModulusSizeBits()))

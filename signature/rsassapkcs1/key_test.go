@@ -1014,6 +1014,11 @@ func TestPrivateKeyCreator_FailsWithInvalidParameters(t *testing.T) {
 			params:        mustCreateParameters(t, 2048, rsassapkcs1.SHA256, f4+2, rsassapkcs1.VariantTink),
 			idRequirement: 0x1234,
 		},
+		{
+			name:          "nil parameters",
+			params:        nil,
+			idRequirement: 0,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := keygenregistry.CreateKey(tc.params, tc.idRequirement); err == nil {
