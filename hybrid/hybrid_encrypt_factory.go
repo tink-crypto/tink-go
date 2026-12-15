@@ -28,15 +28,15 @@ import (
 
 // NewHybridEncrypt returns a [tink.HybridEncrypt] primitive from the given
 // [keyset.Handle] using the global registry.
+//
+// Deprecated: Use [NewHybridEncryptWithConfig] with hybridconfig.Config2026()
+// instead.
 func NewHybridEncrypt(handle *keyset.Handle) (tink.HybridEncrypt, error) {
 	return NewHybridEncryptWithConfig(handle, &registryconfig.RegistryConfig{})
 }
 
 // NewHybridEncryptWithConfig returns a [tink.HybridEncrypt] primitive from
 // the given [keyset.Handle] and [keyset.PrimitivesConfig].
-//
-// NOTE: [keyset.PrimitivesConfig] is currently a type that can only be used internally;
-// thus this function is not part of the public API.
 func NewHybridEncryptWithConfig(handle *keyset.Handle, config keyset.PrimitivesConfig) (tink.HybridEncrypt, error) {
 	if handle.Len() == 0 {
 		return nil, fmt.Errorf("hybrid_factory: empty or nil keyset handle")

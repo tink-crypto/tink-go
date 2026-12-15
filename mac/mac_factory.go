@@ -87,6 +87,8 @@ func NewWithConfig(handle *keyset.Handle, c keyset.PrimitivesConfig) (tink.MAC, 
 
 // New creates a [tink.MAC] primitive from the given [keyset.Handle] using the
 // default set of available primitives.
+//
+// Deprecated: Use [NewWithConfig] with macconfig.Config2026() instead.
 func New(handle *keyset.Handle) (tink.MAC, error) {
 	return NewWithConfig(handle, &registryconfig.RegistryConfig{})
 }

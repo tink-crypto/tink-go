@@ -26,6 +26,8 @@ import (
 
 // New returns a [tink.StreamingAEAD] primitive from the given keyset handle using
 // the global registry.
+//
+// Deprecated: Use [NewWithConfig] with streamingaeadconfig.Config2026() instead.
 func New(handle *keyset.Handle) (tink.StreamingAEAD, error) {
 	return NewWithConfig(handle, &registryconfig.RegistryConfig{})
 }
