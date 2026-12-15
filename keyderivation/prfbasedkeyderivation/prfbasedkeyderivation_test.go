@@ -308,3 +308,119 @@ func TestRegisterPrimitiveConstructor(t *testing.T) {
 		t.Errorf("derived key returned unexpected diff (-want +got):\n%s", cmp.Diff(want, got))
 	}
 }
+
+func TestRegisterKeyCreator(t *testing.T) {
+	k, _ := mustCreateKeys(t)
+	params := k.Parameters()
+
+	const idReq uint32 = 0x1234
+	b := config.NewBuilder()
+	emptyCfg := b.Build()
+	if _, err := emptyCfg.KeyFromParameters(params, idReq, internalapi.Token{}); err == nil {
+		t.Fatalf("emptyCfg.KeyFromParameters(%v, %d, internalapi.Token{}) err = nil, want error", params, idReq)
+	}
+
+	if err := prfbasedkeyderivation.RegisterKeyCreator(b, internalapi.Token{}); err != nil {
+		t.Fatalf("prfbasedkeyderivation.RegisterKeyCreator(b, internalapi.Token{}) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+	got, err := cfg.KeyFromParameters(params, idReq, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("cfg.KeyFromParameters(%v, %d, internalapi.Token{}) err = %v, want nil", params, idReq, err)
+	}
+	gotKey, ok := got.(*prfbasedkeyderivation.Key)
+	if !ok {
+		t.Fatalf("cfg.KeyFromParameters(%v, %d, internalapi.Token{}) returned %T, want *prfbasedkeyderivation.Key", params, idReq, got)
+	}
+	if !gotKey.Parameters().Equal(params) {
+		t.Errorf("gotKey.Parameters() = %v, want %v", gotKey.Parameters(), params)
+	}
+	gotID, gotRequired := gotKey.IDRequirement()
+	if gotID != idReq || !gotRequired {
+		t.Errorf("gotKey.IDRequirement() = (%d, %v), want (%d, true)", gotID, gotRequired, idReq)
+	}
+}
+
+func TestRegisterProtoSerialization(t *testing.T) {
+	k, _ := mustCreateKeys(t)
+	params := k.Parameters()
+
+	b := config.NewBuilder()
+	emptyCfg := b.Build()
+	if err := prfbasedkeyderivation.RegisterProtoSerialization(b, internalapi.Token{}); err != nil {
+		t.Fatalf("prfbasedkeyderivation.RegisterProtoSerialization(b, internalapi.Token{}) err = %v, want nil", err)
+	}
+	cfg := b.Build()
+
+	if _, err := emptyCfg.SerializeKey(k, internalapi.Token{}); err == nil {
+		t.Errorf("emptyCfg.SerializeKey(k, internalapi.Token{}) err = nil, want error")
+	}
+	keySer, err := cfg.SerializeKey(k, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("cfg.SerializeKey(k, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if _, err := emptyCfg.ParseKey(keySer, internalapi.Token{}); err == nil {
+		t.Errorf("emptyCfg.ParseKey(keySer, internalapi.Token{}) err = nil, want error")
+	}
+	gotKey, err := cfg.ParseKey(keySer, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("cfg.ParseKey(keySer, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !gotKey.Equal(k) {
+		t.Errorf("cfg.ParseKey(keySer, internalapi.Token{}) = %v, want %v", gotKey, k)
+	}
+
+	if _, err := emptyCfg.SerializeParameters(params, internalapi.Token{}); err == nil {
+		t.Errorf("emptyCfg.SerializeParameters(params, internalapi.Token{}) err = nil, want error")
+	}
+	paramsSer, err := cfg.SerializeParameters(params, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("cfg.SerializeParameters(params, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if _, err := emptyCfg.ParseParameters(paramsSer, internalapi.Token{}); err == nil {
+		t.Errorf("emptyCfg.ParseParameters(paramsSer, internalapi.Token{}) err = nil, want error")
+	}
+	gotParams, err := cfg.ParseParameters(paramsSer, internalapi.Token{})
+	if err != nil {
+		t.Fatalf("cfg.ParseParameters(paramsSer, internalapi.Token{}) err = %v, want nil", err)
+	}
+	if !gotParams.Equal(params) {
+		t.Errorf("cfg.ParseParameters(paramsSer, internalapi.Token{}) = %v, want %v", gotParams, params)
+	}
+}
+
+func TestRegister_FailsWithNilBuilder(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		register func(*config.Builder, internalapi.Token) error
+	}{
+		{name: "RegisterKeyCreator", register: prfbasedkeyderivation.RegisterKeyCreator},
+		{name: "RegisterProtoSerialization", register: prfbasedkeyderivation.RegisterProtoSerialization},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.register(nil, internalapi.Token{}); err == nil {
+				t.Errorf("%s(nil, internalapi.Token{}) err = nil, want error", tc.name)
+			}
+		})
+	}
+}
+
+func TestRegister_FailsIfCalledTwice(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		register func(*config.Builder, internalapi.Token) error
+	}{
+		{name: "RegisterKeyCreator", register: prfbasedkeyderivation.RegisterKeyCreator},
+		{name: "RegisterProtoSerialization", register: prfbasedkeyderivation.RegisterProtoSerialization},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := config.NewBuilder()
+			if err := tc.register(b, internalapi.Token{}); err != nil {
+				t.Fatalf("first %s(b, internalapi.Token{}) err = %v, want nil", tc.name, err)
+			}
+			if err := tc.register(b, internalapi.Token{}); err == nil {
+				t.Errorf("second %s(b, internalapi.Token{}) err = nil, want error", tc.name)
+			}
+		})
+	}
+}

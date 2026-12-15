@@ -35,6 +35,30 @@ func RegisterPrimitiveConstructor(b *config.Builder, t internalapi.Token) error 
 	return config.AddPrimitiveConstructor[*Key, keyderiver.KeyDeriver](b, primitiveConstructor, t)
 }
 
+// RegisterKeyCreator registers the PRF-based key derivation key creator to b.
+//
+// It is *NOT* part of the public API.
+func RegisterKeyCreator(b *config.Builder, t internalapi.Token) error {
+	return config.AddKeyCreator[*Parameters](b, createKey, t)
+}
+
+// RegisterProtoSerialization registers the PRF-based key derivation proto
+// serializers and parsers to b.
+//
+// It is *NOT* part of the public API.
+func RegisterProtoSerialization(b *config.Builder, t internalapi.Token) error {
+	if err := config.AddKeySerializer[*Key](b, &keySerializer{}, t); err != nil {
+		return err
+	}
+	if err := config.AddKeyParser(b, typeURL, &keyParser{}, t); err != nil {
+		return err
+	}
+	if err := config.AddParametersSerializer[*Parameters](b, &parametersSerializer{}, t); err != nil {
+		return err
+	}
+	return config.AddParametersParser(b, typeURL, &parametersParser{}, t)
+}
+
 func init() {
 	if err := protoserialization.RegisterKeyParser(typeURL, new(keyParser)); err != nil {
 		panic(fmt.Sprintf("prfbasedkeyderivation.init() failed: %v", err))
