@@ -32,37 +32,26 @@ import (
 //
 // Builder is not safe for concurrent use.
 type Builder struct {
-	keyGenConfig KeyGenConfig
-	entries      []*entry
-	idGenerator  *idGenerator
-	err          error
+	entries     []*entry
+	idGenerator *idGenerator
+	err         error
 }
 
-// NewBuilder creates a new [Builder] with the given [KeyGenConfig].
-//
-// If c is nil, the returned [Builder] records an error that is returned by
-// [Builder.Build].
-func NewBuilder(c KeyGenConfig) *Builder {
-	if c == nil {
-		return &Builder{err: fmt.Errorf("keyset.NewBuilder: nil KeyGenConfig")}
-	}
+// NewBuilder creates a new empty [Builder].
+func NewBuilder() *Builder {
 	return &Builder{
-		keyGenConfig: c,
-		idGenerator:  newIDGenerator(),
+		idGenerator: newIDGenerator(),
 	}
 }
 
 // NewBuilderFromHandle creates a new [Builder] initialized with the entries of
-// h and using the given [KeyGenConfig].
+// h.
 //
-// If h or c is nil, the returned [Builder] records an error that is returned by
+// If h is nil, the returned [Builder] records an error that is returned by
 // [Builder.Build].
-func NewBuilderFromHandle(h *Handle, c KeyGenConfig) *Builder {
+func NewBuilderFromHandle(h *Handle) *Builder {
 	if h == nil {
 		return &Builder{err: fmt.Errorf("keyset.NewBuilderFromHandle: nil handle")}
-	}
-	if c == nil {
-		return &Builder{err: fmt.Errorf("keyset.NewBuilderFromHandle: nil KeyGenConfig")}
 	}
 	entries := fromKeysetEntries(h.entries)
 	idg := newIDGenerator()
@@ -70,14 +59,13 @@ func NewBuilderFromHandle(h *Handle, c KeyGenConfig) *Builder {
 		idg.setUsed(e.fixedID)
 	}
 	return &Builder{
-		keyGenConfig: c,
-		entries:      entries,
-		idGenerator:  idg,
+		entries:     entries,
+		idGenerator: idg,
 	}
 }
 
-// AddNewKeyFromParameters generates a new key from p and appends it to the
-// [Builder] in call order.
+// AddNewKeyFromParameters generates a new key from p using c and appends it to
+// the [Builder] in call order.
 //
 // If p has an ID requirement, the key is generated with the ID given with
 // [WithFixedID], if any, or with a new random ID otherwise. Because keys are
@@ -85,15 +73,19 @@ func NewBuilderFromHandle(h *Handle, c KeyGenConfig) *Builder {
 // it from the built [Handle] via [Handle.Entry] at index h.Len() - 1 and
 // [Entry.KeyID].
 //
-// If an error occurs, it is recorded on the [Builder] and returned by
-// [Builder.Build]. If the [Builder] already has an error, this method is a
-// no-op and returns b.
-func (b *Builder) AddNewKeyFromParameters(p key.Parameters, opts ...KeyOpts) *Builder {
+// If p or c is nil, or another error occurs, it is recorded on the [Builder]
+// and returned by [Builder.Build]. If the [Builder] already has an error, this
+// method is a no-op and returns b.
+func (b *Builder) AddNewKeyFromParameters(p key.Parameters, c KeyGenConfig, opts ...KeyOpts) *Builder {
 	if b.err != nil {
 		return b
 	}
 	if p == nil {
 		b.err = fmt.Errorf("keyset.Builder: nil parameters")
+		return b
+	}
+	if c == nil {
+		b.err = fmt.Errorf("keyset.Builder: nil KeyGenConfig")
 		return b
 	}
 	// Apply options before key generation so we know any WithFixedID value to
@@ -112,7 +104,7 @@ func (b *Builder) AddNewKeyFromParameters(p key.Parameters, opts ...KeyOpts) *Bu
 	if p.HasIDRequirement() {
 		idRequirement = keyID
 	}
-	k, err := b.keyGenConfig.KeyFromParameters(p, idRequirement, internalapi.Token{})
+	k, err := c.KeyFromParameters(p, idRequirement, internalapi.Token{})
 	if err != nil {
 		b.err = fmt.Errorf("keyset.Builder: %v", err)
 		return b
@@ -238,10 +230,9 @@ func (b *Builder) Delete(keyID uint32) *Builder {
 
 // Build creates a new [Handle] from the [Builder] with the given options.
 //
-// Returns any error recorded by [NewBuilder], [NewBuilderFromHandle], or
-// previous mutating methods, or an error if the [Builder] is empty, if there is
-// not exactly one primary key, if the primary key is not enabled, or if opts
-// are invalid.
+// Returns any error recorded by [NewBuilderFromHandle] or previous mutating
+// methods, or an error if the [Builder] is empty, if there is not exactly one
+// primary key, if the primary key is not enabled, or if opts are invalid.
 func (b *Builder) Build(opts ...Option) (*Handle, error) {
 	if b.err != nil {
 		return nil, b.err

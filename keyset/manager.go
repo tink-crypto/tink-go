@@ -58,8 +58,9 @@ func fromKeysetEntries(entries []*Entry) []*entry {
 // Manager manages a Keyset-proto, with convenience methods that rotate, disable, enable or destroy keys.
 // Note: It is not thread-safe.
 //
-// Deprecated: Use [Builder] ([NewBuilder] or [NewBuilderFromHandle]) with an
-// explicit [KeyGenConfig] (such as aeadconfig.Config2026()) instead.
+// Deprecated: Use [Builder] ([NewBuilder] or [NewBuilderFromHandle]) instead,
+// passing an explicit [KeyGenConfig] (such as aeadconfig.Config2026()) to
+// [Builder.AddNewKeyFromParameters] when generating keys.
 type Manager struct {
 	entries     []*entry
 	idGenerator *idGenerator
@@ -68,8 +69,9 @@ type Manager struct {
 
 // NewManager creates a new instance with an empty Keyset.
 //
-// Deprecated: Use [NewBuilder] with an explicit [KeyGenConfig] (such as
-// aeadconfig.Config2026()) instead.
+// Deprecated: Use [NewBuilder] instead, passing an explicit [KeyGenConfig]
+// (such as aeadconfig.Config2026()) to [Builder.AddNewKeyFromParameters] when
+// generating keys.
 func NewManager() *Manager {
 	ret := new(Manager)
 	ret.entries = make([]*entry, 0)
@@ -79,8 +81,9 @@ func NewManager() *Manager {
 
 // NewManagerFromHandle creates a new instance from the given Handle.
 //
-// Deprecated: Use [NewBuilderFromHandle] with an explicit [KeyGenConfig] (such
-// as aeadconfig.Config2026()) instead.
+// Deprecated: Use [NewBuilderFromHandle] instead, passing an explicit
+// [KeyGenConfig] (such as aeadconfig.Config2026()) to
+// [Builder.AddNewKeyFromParameters] when generating keys.
 func NewManagerFromHandle(kh *Handle) *Manager {
 	ret := new(Manager)
 	ret.entries = fromKeysetEntries(kh.entries)

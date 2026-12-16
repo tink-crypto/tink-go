@@ -552,8 +552,7 @@ func TestString(t *testing.T) {
 		{keyBytes: equalTestKeyBytes2, variant: keytest.VariantCrunchy, id: 4567, status: keyset.Enabled, isPrimary: true},
 		{keyBytes: equalTestKeyBytes1, variant: keytest.VariantNoPrefix, id: 7890, status: keyset.Destroyed},
 	}, nil)
-	emptyCfg := config.NewBuilder().Build()
-	unregisteredKeyHandle, err := keyset.NewBuilder(&emptyCfg).
+	unregisteredKeyHandle, err := keyset.NewBuilder().
 		AddKey(&unregisteredKey{id: 42, secret: "super-secret-unregistered-key"}, keyset.AsPrimary()).
 		Build()
 	if err != nil {
@@ -609,13 +608,12 @@ func TestString_DoesNotContainSecretMaterial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("keytest.NewKey() err = %v, want nil", err)
 	}
-	emptyCfg := config.NewBuilder().Build()
-	handle, err := keyset.NewBuilder(&emptyCfg).
+	handle, err := keyset.NewBuilder().
 		AddKey(k, keyset.AsPrimary()).
 		AddKey(&unregisteredKey{id: 42, secret: unregisteredSecret}).
 		Build()
 	if err != nil {
-		t.Fatalf("keyset.NewBuilder(&emptyCfg).AddKey(...).Build() err = %v, want nil", err)
+		t.Fatalf("keyset.NewBuilder().AddKey(...).Build() err = %v, want nil", err)
 	}
 
 	got := handle.String()
