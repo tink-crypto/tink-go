@@ -54,15 +54,15 @@ func (w *fullPrimitiveWrapper) DeriveKey(salt []byte) (key.Key, error) {
 
 // New generates a new [keyderivation.KeysetDeriver] primitive with the
 // global registry.
+//
+// Deprecated: Use [NewWithConfig] with keyderivationconfig.Config2026()
+// instead.
 func New(handle *keyset.Handle) (KeysetDeriver, error) {
 	return NewWithConfig(handle, &registryconfig.RegistryConfig{})
 }
 
 // NewWithConfig generates a new [keyderivation.KeysetDeriver] primitive
 // with the provided [keyset.PrimitivesConfig].
-//
-// NOTE: This is currently not usable in OSS because [keyset.PrimitivesConfig]
-// is not user-implementable.
 func NewWithConfig(handle *keyset.Handle, config keyset.PrimitivesConfig) (KeysetDeriver, error) {
 	if handle.Len() == 0 {
 		return nil, fmt.Errorf("keyset_deriver_factory: empty or nil keyset handle")

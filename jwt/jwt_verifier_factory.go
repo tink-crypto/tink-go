@@ -30,15 +30,14 @@ type verifierAndKeyID struct {
 
 // NewVerifier generates a new [jwt.Verifier] primitive with the
 // global registry.
+//
+// Deprecated: Use [NewVerifierWithConfig] with jwtconfig.Config2026() instead.
 func NewVerifier(handle *keyset.Handle) (Verifier, error) {
 	return NewVerifierWithConfig(handle, &registryconfig.RegistryConfig{})
 }
 
 // NewVerifierWithConfig generates a new [jwt.Verifier] primitive
 // with the provided [keyset.PrimitivesConfig].
-//
-// NOTE: This is currently not usable in OSS because [keyset.PrimitivesConfig]
-// is not user-implementable.
 func NewVerifierWithConfig(handle *keyset.Handle, config keyset.PrimitivesConfig) (Verifier, error) {
 	if handle.Len() == 0 {
 		return nil, fmt.Errorf("jwt_verifier_factory: empty or nil keyset handle")

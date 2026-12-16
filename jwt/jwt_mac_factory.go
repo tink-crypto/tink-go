@@ -29,6 +29,8 @@ type macAndKeyID struct {
 }
 
 // NewMAC generates a new [jwt.MAC] primitive with the global registry.
+//
+// Deprecated: Use [NewMACWithConfig] with jwtconfig.Config2026() instead.
 func NewMAC(handle *keyset.Handle) (MAC, error) {
 	return NewMACWithConfig(handle, &registryconfig.RegistryConfig{})
 }

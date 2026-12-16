@@ -25,6 +25,8 @@ import (
 
 // NewPRFSet creates a [prf.Set] primitive from the given [keyset.Handle]
 // using the global registry.
+//
+// Deprecated: Use [NewPRFSetWithConfig] with prfconfig.Config2026() instead.
 func NewPRFSet(handle *keyset.Handle) (*Set, error) {
 	return NewPRFSetWithConfig(handle, &registryconfig.RegistryConfig{})
 }
