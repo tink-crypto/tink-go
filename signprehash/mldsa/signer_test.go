@@ -15,6 +15,7 @@
 package mldsa_test
 
 import (
+	"bytes"
 	"encoding/hex"
 	"testing"
 
@@ -139,15 +140,16 @@ func TestSignPrehashFailureModes(t *testing.T) {
 
 func TestSignPrehashAndVerify(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		instance tinkmldsa.Instance
-		variant  tinkmldsa.Variant
-		seedHex  string
-		keyID    uint32
-		msg      []byte
+		name       string
+		instance   tinkmldsa.Instance
+		variant    tinkmldsa.Variant
+		seedHex    string
+		keyID      uint32
+		msg        []byte
+		wantPrefix []byte
 	}{
 		{
-			name:     "ML-DSA-44 NoPrefixWithPrehashID",
+			name:     "mldsa44_no_prefix_with_prehash_id",
 			instance: tinkmldsa.MLDSA44,
 			variant:  tinkmldsa.VariantNoPrefixWithPrehashID,
 			seedHex:  signerTestSeed44Hex,
@@ -155,7 +157,7 @@ func TestSignPrehashAndVerify(t *testing.T) {
 			msg:      []byte("hello ML-DSA-44"),
 		},
 		{
-			name:     "ML-DSA-65 NoPrefixWithPrehashID",
+			name:     "mldsa65_no_prefix_with_prehash_id",
 			instance: tinkmldsa.MLDSA65,
 			variant:  tinkmldsa.VariantNoPrefixWithPrehashID,
 			seedHex:  signerTestSeed65Hex,
@@ -163,12 +165,39 @@ func TestSignPrehashAndVerify(t *testing.T) {
 			msg:      []byte("hello ML-DSA-65"),
 		},
 		{
-			name:     "ML-DSA-87 NoPrefixWithPrehashID",
+			name:     "mldsa87_no_prefix_with_prehash_id",
 			instance: tinkmldsa.MLDSA87,
 			variant:  tinkmldsa.VariantNoPrefixWithPrehashID,
 			seedHex:  signerTestSeed87Hex,
 			keyID:    0xdeadbeef,
 			msg:      []byte("hello ML-DSA-87"),
+		},
+		{
+			name:       "mldsa44_tink",
+			instance:   tinkmldsa.MLDSA44,
+			variant:    tinkmldsa.VariantTink,
+			seedHex:    signerTestSeed44Hex,
+			keyID:      0x01020304,
+			msg:        []byte("hello ML-DSA-44 tink"),
+			wantPrefix: []byte{0x01, 0x01, 0x02, 0x03, 0x04},
+		},
+		{
+			name:       "mldsa65_tink",
+			instance:   tinkmldsa.MLDSA65,
+			variant:    tinkmldsa.VariantTink,
+			seedHex:    signerTestSeed65Hex,
+			keyID:      0x12345678,
+			msg:        []byte("hello ML-DSA-65 tink"),
+			wantPrefix: []byte{0x01, 0x12, 0x34, 0x56, 0x78},
+		},
+		{
+			name:       "mldsa87_tink",
+			instance:   tinkmldsa.MLDSA87,
+			variant:    tinkmldsa.VariantTink,
+			seedHex:    signerTestSeed87Hex,
+			keyID:      0xdeadbeef,
+			msg:        []byte("hello ML-DSA-87 tink"),
+			wantPrefix: []byte{0x01, 0xde, 0xad, 0xbe, 0xef},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -210,7 +239,7 @@ func TestSignPrehashAndVerify(t *testing.T) {
 
 			sig, err := signer.SignPrehash(prehash)
 			if err != nil {
-				t.Fatalf("signer.SignPrehash() err = %v, want nil", err)
+				t.Fatalf("signer.SignPrehash(%x) err = %v, want nil", prehash, err)
 			}
 
 			standardSigner, err := tinkmldsa.NewSigner(privKey, internalapi.Token{})
@@ -219,7 +248,14 @@ func TestSignPrehashAndVerify(t *testing.T) {
 			}
 			standardSig, err := standardSigner.Sign(tc.msg)
 			if err != nil {
-				t.Fatalf("standardSigner.Sign() err = %v, want nil", err)
+				t.Fatalf("standardSigner.Sign(%q) err = %v, want nil", tc.msg, err)
+			}
+
+			if !bytes.HasPrefix(sig, tc.wantPrefix) {
+				t.Errorf("signer.SignPrehash(%x) output = %x, want prefix %x", prehash, sig[:min(len(sig), len(tc.wantPrefix))], tc.wantPrefix)
+			}
+			if len(sig) != len(standardSig) {
+				t.Errorf("len(signer.SignPrehash(%x)) = %d, want %d (matching standard Sign)", prehash, len(sig), len(standardSig))
 			}
 
 			// Verify both prehash signature and standard signature using standard ML-DSA verifier.

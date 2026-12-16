@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"slices"
 
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
@@ -28,8 +29,9 @@ import (
 )
 
 type prehashSigner struct {
-	secretKey *internalmldsa.SecretKey
-	keyID     [4]byte
+	secretKey    *internalmldsa.SecretKey
+	keyID        [4]byte
+	outputPrefix []byte
 }
 
 var _ tink.PrehashSigner = (*prehashSigner)(nil)
@@ -75,7 +77,10 @@ func NewPrehashSigner(privateKey *tinkmldsa.PrivateKey, _ internalapi.Token) (ti
 		return nil, err
 	}
 	keyID, _ := privateKey.IDRequirement()
-	s := &prehashSigner{secretKey: secretKey}
+	s := &prehashSigner{
+		secretKey:    secretKey,
+		outputPrefix: privateKey.OutputPrefix(),
+	}
 	binary.BigEndian.PutUint32(s.keyID[:], keyID)
 	return s, nil
 }
@@ -93,7 +98,7 @@ func (s *prehashSigner) SignPrehash(prehash []byte) ([]byte, error) {
 	}
 	var mu [64]byte
 	copy(mu[:], prehash[5:])
-	return s.secretKey.SignWithMu(mu), nil
+	return slices.Concat(s.outputPrefix, s.secretKey.SignWithMu(mu)), nil
 }
 
 func prehashSignerConstructor(k key.Key) (any, error) {

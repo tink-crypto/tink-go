@@ -126,19 +126,34 @@ func TestNewPrehashSignerSucceeds(t *testing.T) {
 		variant  tinkmldsa.Variant
 	}{
 		{
-			name:     "ML-DSA-44 NoPrefixWithPrehashID",
+			name:     "mldsa44_no_prefix_with_prehash_id",
 			instance: tinkmldsa.MLDSA44,
 			variant:  tinkmldsa.VariantNoPrefixWithPrehashID,
 		},
 		{
-			name:     "ML-DSA-65 NoPrefixWithPrehashID",
+			name:     "mldsa65_no_prefix_with_prehash_id",
 			instance: tinkmldsa.MLDSA65,
 			variant:  tinkmldsa.VariantNoPrefixWithPrehashID,
 		},
 		{
-			name:     "ML-DSA-87 NoPrefixWithPrehashID",
+			name:     "mldsa87_no_prefix_with_prehash_id",
 			instance: tinkmldsa.MLDSA87,
 			variant:  tinkmldsa.VariantNoPrefixWithPrehashID,
+		},
+		{
+			name:     "mldsa44_tink",
+			instance: tinkmldsa.MLDSA44,
+			variant:  tinkmldsa.VariantTink,
+		},
+		{
+			name:     "mldsa65_tink",
+			instance: tinkmldsa.MLDSA65,
+			variant:  tinkmldsa.VariantTink,
+		},
+		{
+			name:     "mldsa87_tink",
+			instance: tinkmldsa.MLDSA87,
+			variant:  tinkmldsa.VariantTink,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,11 +204,78 @@ func TestNewPrehashSignerSucceeds(t *testing.T) {
 
 			sig, err := prehashSigner.SignPrehash(prehash)
 			if err != nil {
-				t.Fatalf("prehashSigner.SignPrehash() err = %v, want nil", err)
+				t.Fatalf("prehashSigner.SignPrehash(%x) err = %v, want nil", prehash, err)
 			}
 
 			if err := verifier.Verify(sig, msg); err != nil {
-				t.Errorf("verifier.Verify(sig, msg) err = %v, want nil", err)
+				t.Errorf("verifier.Verify(%x, %q) err = %v, want nil", sig, msg, err)
+			}
+
+			// Also verify via keyset-level signature.NewVerifier.
+			handleVerifier, err := signature.NewVerifier(pubHandle)
+			if err != nil {
+				t.Fatalf("signature.NewVerifier(pubHandle) err = %v, want nil", err)
+			}
+			if err := handleVerifier.Verify(sig, msg); err != nil {
+				t.Errorf("handleVerifier.Verify(%x, %q) err = %v, want nil", sig, msg, err)
+			}
+		})
+	}
+}
+
+func TestNewPrehashSignerVariantTinkOutputPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		instance tinkmldsa.Instance
+	}{
+		{name: "mldsa44", instance: tinkmldsa.MLDSA44},
+		{name: "mldsa65", instance: tinkmldsa.MLDSA65},
+		{name: "mldsa87", instance: tinkmldsa.MLDSA87},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			params, err := tinkmldsa.NewParameters(tc.instance, tinkmldsa.VariantTink)
+			if err != nil {
+				t.Fatalf("tinkmldsa.NewParameters(%v, VariantTink) err = %v, want nil", tc.instance, err)
+			}
+			manager := keyset.NewManager()
+			keyID, err := manager.AddNewKeyFromParameters(params)
+			if err != nil {
+				t.Fatalf("manager.AddNewKeyFromParameters(%v) err = %v, want nil", params, err)
+			}
+			if err := manager.SetPrimary(keyID); err != nil {
+				t.Fatalf("manager.SetPrimary(%d) err = %v, want nil", keyID, err)
+			}
+			privHandle, err := manager.Handle()
+			if err != nil {
+				t.Fatalf("manager.Handle() err = %v, want nil", err)
+			}
+			pubHandle, err := privHandle.Public()
+			if err != nil {
+				t.Fatalf("privHandle.Public() err = %v, want nil", err)
+			}
+
+			prehasher, err := signprehash.NewPrehash(pubHandle)
+			if err != nil {
+				t.Fatalf("signprehash.NewPrehash(pubHandle) err = %v, want nil", err)
+			}
+			prehashSigner, err := signprehash.NewPrehashSigner(privHandle)
+			if err != nil {
+				t.Fatalf("signprehash.NewPrehashSigner(privHandle) err = %v, want nil", err)
+			}
+
+			msg := []byte("sample message for Tink prefix test")
+			prehash, err := prehasher.ComputePrehash(msg)
+			if err != nil {
+				t.Fatalf("prehasher.ComputePrehash(%q) err = %v, want nil", msg, err)
+			}
+			sig, err := prehashSigner.SignPrehash(prehash)
+			if err != nil {
+				t.Fatalf("prehashSigner.SignPrehash(%x) err = %v, want nil", prehash, err)
+			}
+
+			wantPrefix := binary.BigEndian.AppendUint32([]byte{0x01}, keyID)
+			if !bytes.HasPrefix(sig, wantPrefix) {
+				t.Errorf("prehashSigner.SignPrehash(%x) prefix = %x, want %x", prehash, sig[:min(len(sig), len(wantPrefix))], wantPrefix)
 			}
 		})
 	}
