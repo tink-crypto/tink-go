@@ -17,8 +17,10 @@ package keyset_test
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -514,29 +516,137 @@ func TestKeysetInfoPanics(t *testing.T) {
 	}
 }
 
-func TestStringPanics(t *testing.T) {
-	testCases := []struct {
+type unregisteredKeyParams struct{}
+
+var _ key.Parameters = (*unregisteredKeyParams)(nil)
+
+func (*unregisteredKeyParams) HasIDRequirement() bool { return true }
+func (*unregisteredKeyParams) Equal(other key.Parameters) bool {
+	_, ok := other.(*unregisteredKeyParams)
+	return ok
+}
+
+type unregisteredKey struct {
+	id     uint32
+	secret string
+}
+
+var _ key.Key = (*unregisteredKey)(nil)
+
+func (*unregisteredKey) Parameters() key.Parameters { return &unregisteredKeyParams{} }
+func (k *unregisteredKey) IDRequirement() (uint32, bool) {
+	return k.id, true
+}
+func (k *unregisteredKey) Equal(other key.Key) bool {
+	o, ok := other.(*unregisteredKey)
+	return ok && k.id == o.id && k.secret == o.secret
+}
+func (k *unregisteredKey) String() string { return k.secret }
+
+func TestString(t *testing.T) {
+	singleKeyHandle := mustCreateEqualTestHandle(t, []equalTestEntry{
+		{keyBytes: equalTestKeyBytes1, variant: keytest.VariantTink, id: 1234, status: keyset.Enabled, isPrimary: true},
+	}, nil)
+	multiKeyHandle := mustCreateEqualTestHandle(t, []equalTestEntry{
+		{keyBytes: equalTestKeyBytes1, variant: keytest.VariantTink, id: 1234, status: keyset.Disabled},
+		{keyBytes: equalTestKeyBytes2, variant: keytest.VariantCrunchy, id: 4567, status: keyset.Enabled, isPrimary: true},
+		{keyBytes: equalTestKeyBytes1, variant: keytest.VariantNoPrefix, id: 7890, status: keyset.Destroyed},
+	}, nil)
+	emptyCfg := config.NewBuilder().Build()
+	unregisteredKeyHandle, err := keyset.NewBuilder(&emptyCfg).
+		AddKey(&unregisteredKey{id: 42, secret: "super-secret-unregistered-key"}, keyset.AsPrimary()).
+		Build()
+	if err != nil {
+		t.Fatalf("keyset.NewBuilder().AddKey(unregisteredKey).Build() err = %v, want nil", err)
+	}
+
+	tests := []struct {
 		name   string
 		handle *keyset.Handle
+		want   string
 	}{
 		{
-			name:   "zero value handle",
-			handle: &keyset.Handle{},
+			name:   "nil_handle",
+			handle: nil,
+			want:   "<nil>",
 		},
 		{
-			name:   "nil handle",
-			handle: nil,
+			name:   "empty_handle",
+			handle: &keyset.Handle{},
+			want:   "keyset.Handle{}",
+		},
+		{
+			name:   "single_key",
+			handle: singleKeyHandle,
+			want:   "keyset.Handle{primary_key_id: 1234, entries: [{key_id: 1234, status: Enabled, key_type: *keytest.Key}]}",
+		},
+		{
+			name:   "multiple_keys",
+			handle: multiKeyHandle,
+			want:   "keyset.Handle{primary_key_id: 4567, entries: [{key_id: 1234, status: Disabled, key_type: *keytest.Key}, {key_id: 4567, status: Enabled, key_type: *keytest.Key}, {key_id: 7890, status: Destroyed, key_type: *keytest.Key}]}",
+		},
+		{
+			name:   "unregistered_key",
+			handle: unregisteredKeyHandle,
+			want:   "keyset.Handle{primary_key_id: 42, entries: [{key_id: 42, status: Enabled, key_type: *keyset_test.unregisteredKey}]}",
 		},
 	}
-	for _, tc := range testCases {
+	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			defer func() {
-				if r := recover(); r == nil {
-					t.Errorf("tc.handle.String() did not panic")
-				}
-			}()
-			_ = tc.handle.String()
+			if got := tc.handle.String(); got != tc.want {
+				t.Errorf("%s: handle.String() = %q, want %q", tc.name, got, tc.want)
+			}
 		})
+	}
+}
+
+func TestString_DoesNotContainSecretMaterial(t *testing.T) {
+	keySecret := []byte("secret-key-bytes")
+	unregisteredSecret := "super-secret-unregistered-key"
+
+	params := mustNewKeytestParameters(t, keytest.VariantTink)
+	k, err := keytest.NewKey(secretdata.NewBytesFromData(keySecret, insecuresecretdataaccess.Token{}), 1234, params)
+	if err != nil {
+		t.Fatalf("keytest.NewKey() err = %v, want nil", err)
+	}
+	emptyCfg := config.NewBuilder().Build()
+	handle, err := keyset.NewBuilder(&emptyCfg).
+		AddKey(k, keyset.AsPrimary()).
+		AddKey(&unregisteredKey{id: 42, secret: unregisteredSecret}).
+		Build()
+	if err != nil {
+		t.Fatalf("keyset.NewBuilder(&emptyCfg).AddKey(...).Build() err = %v, want nil", err)
+	}
+
+	got := handle.String()
+	for _, secret := range []string{string(keySecret), hex.EncodeToString(keySecret), unregisteredSecret} {
+		if strings.Contains(got, secret) {
+			t.Errorf("handle.String() = %q, must not contain secret material %q", got, secret)
+		}
+	}
+}
+
+func TestStringGeneratesNoKeyExport(t *testing.T) {
+	t.Cleanup(func() { internalregistry.ClearMonitoringClient() })
+	fakeClient := fakemonitoring.NewClient("fake_client")
+	if err := internalregistry.RegisterMonitoringClient(fakeClient); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+
+	handle := mustCreateEqualTestHandle(t, equalTestEntries(), map[string]string{"foo": "bar"})
+	_ = handle.String()
+	if got := len(fakeClient.KeyExportsLogs()); got != 0 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) after handle.String() = %d, want 0", got)
+	}
+
+	// Verify key exports are monitored for this handle.
+	primary, err := handle.Primary()
+	if err != nil {
+		t.Fatalf("handle.Primary() err = %v, want nil", err)
+	}
+	_ = primary.Key()
+	if got := len(fakeClient.KeyExportsLogs()); got != 1 {
+		t.Errorf("len(fakeClient.KeyExportsLogs()) after primary.Key() = %d, want 1", got)
 	}
 }
 

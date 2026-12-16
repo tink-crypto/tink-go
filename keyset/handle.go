@@ -18,8 +18,8 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
-	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
@@ -511,17 +511,34 @@ func (h *Handle) Public() (*Handle, error) {
 }
 
 // String returns a string representation of the managed keyset.
-// The result does not contain any sensitive key material.
+//
+// The result does not contain any sensitive key material. The format is
+// intended for debugging and logging and is not guaranteed to be stable.
 func (h *Handle) String() string {
-	info, err := entriesToKeysetInfo(h.entries)
-	if err != nil {
-		panic(err)
+	if h == nil {
+		return "<nil>"
 	}
-	c, err := prototext.MarshalOptions{}.Marshal(info)
-	if err != nil {
-		return ""
+	if len(h.entries) == 0 {
+		return "keyset.Handle{}"
 	}
-	return string(c)
+	// A non-empty handle is always created by newFromEntries, which guarantees
+	// a primary key entry.
+	var b strings.Builder
+	fmt.Fprintf(&b, "keyset.Handle{primary_key_id: %d, entries: [", h.primaryKeyEntry.keyID)
+	for i, entry := range h.entries {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		if entry == nil {
+			b.WriteString("<nil>")
+			continue
+		}
+		// NOTE: Purposely using entry.key (not entry.Key()) to avoid logging a
+		// key export, and %T so no key fields or material are inspected.
+		fmt.Fprintf(&b, "{key_id: %d, status: %s, key_type: %T}", entry.keyID, entry.status, entry.key)
+	}
+	b.WriteString("]}")
+	return b.String()
 }
 
 // Len returns the number of keys in the keyset.
