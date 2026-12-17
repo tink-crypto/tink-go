@@ -23,7 +23,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
-	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	testonlypb "github.com/tink-crypto/tink-go/v2/proto/test_only_key_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -37,7 +37,7 @@ func registerFakeKeyManager(t *testing.T) {
 	if err := RegisterKeyManager(&fakeKeyManager{}); err != nil {
 		t.Fatalf("RegisterKeyManager(&fakeKeyManager{}) err = %v, want nil", err)
 	}
-	t.Cleanup(func() { UnregisterKeyManager(fakeKeyManagerTypeURL, internalapi.Token{}) })
+	t.Cleanup(func() { keymanagerregistry.Unregister(fakeKeyManagerTypeURL) })
 }
 
 func TestNewKeyReturnsKeyFromKeyManager(t *testing.T) {

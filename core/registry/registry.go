@@ -31,7 +31,6 @@ package registry
 import (
 	"fmt"
 
-	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -101,12 +100,4 @@ func RegisterKMSClient(kmsClient KMSClient) {
 // GetKMSClient fetches a KMSClient by a given URI.
 func GetKMSClient(keyURI string) (KMSClient, error) {
 	return kmsregistry.Lookup(keyURI)
-}
-
-// UnregisterKeyManager unregisters the key manager for the given typeURL.
-// Does nothing if the key manager is not registered.
-//
-// This function is intended to be used in tests only and is an internal API.
-func UnregisterKeyManager(typeURL string, _ internalapi.Token) {
-	keymanagerregistry.Unregister(typeURL)
 }

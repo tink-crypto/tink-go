@@ -27,7 +27,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/daead"
 	"github.com/tink-crypto/tink-go/v2/daead/subtle"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
-	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	aessivpb "github.com/tink-crypto/tink-go/v2/proto/aes_siv_go_proto"
@@ -384,6 +384,6 @@ func mustRegisterCustomKeyManager(t *testing.T) {
 		t.Fatalf("registry.RegisterKeyManager() failed: %v", err)
 	}
 	t.Cleanup(func() {
-		registry.UnregisterKeyManager(customTypeURL, internalapi.Token{})
+		keymanagerregistry.Unregister(customTypeURL)
 	})
 }

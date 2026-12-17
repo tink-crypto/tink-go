@@ -26,6 +26,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -254,7 +255,7 @@ func TestPrimitiveFactory_UsesRawPrimitives(t *testing.T) {
 	defer protoserialization.UnregisterKeySerializer[*stubKeysetDeriverKey]()
 	defer protoserialization.UnregisterKeyParser(derivedKeyURL)
 	defer protoserialization.UnregisterKeySerializer[*derivedKey]()
-	defer registry.UnregisterKeyManager(stubKeysetDeriverURL, internalapi.Token{})
+	defer keymanagerregistry.Unregister(stubKeysetDeriverURL)
 
 	if err := protoserialization.RegisterKeyParser(stubKeysetDeriverURL, &stubKeysetDeriverKeyParser{}); err != nil {
 		t.Fatalf("protoserialization.RegisterKeyParser() err = %v, want nil", err)

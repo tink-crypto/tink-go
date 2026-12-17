@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -815,7 +816,7 @@ func TestKeysetManager_AddKeyWithOptsAsPrimary_Succeeds(t *testing.T) {
 	if err := protoserialization.RegisterKeySerializer[*testKey](&testKeySerializer{}); err != nil {
 		t.Fatalf("protoserialization.RegisterKeySerializer[*testKey](&testKeySerializer{}) err = %q, want nil", err)
 	}
-	defer registry.UnregisterKeyManager("test_type_url", internalapi.Token{})
+	defer keymanagerregistry.Unregister("test_type_url")
 	registry.RegisterKeyManager(&testKeyManger{})
 
 	manager := keyset.NewManager()
