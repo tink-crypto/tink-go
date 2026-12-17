@@ -18,6 +18,7 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -29,7 +30,7 @@ func NewKey(template *tinkpb.KeyTemplate) (proto.Message, error) {
 	if template == nil {
 		return nil, fmt.Errorf("registry.NewKey: invalid key template")
 	}
-	keyManager, err := GetKeyManager(template.TypeUrl)
+	keyManager, err := keymanagerregistry.Lookup(template.TypeUrl)
 	if err != nil {
 		return nil, err
 	}

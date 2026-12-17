@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -243,6 +244,18 @@ func TestKeysetManagerAddWithUnknownOutputPrefixTypeFails(t *testing.T) {
 	_, err := ksm1.Add(kt)
 	if err == nil {
 		t.Errorf("ksm1.Add(kt) where kt has an unknown prefix succeeded, want error")
+	}
+}
+
+func TestKeysetManagerAddWithInvalidLegacyKeyFormatFails(t *testing.T) {
+	ksm := keyset.NewManager()
+	kt := &tinkpb.KeyTemplate{
+		TypeUrl:          keytest.LegacyKeyTypeURL,
+		Value:            []byte("invalid"),
+		OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+	}
+	if got, err := ksm.Add(kt); err == nil {
+		t.Errorf("ksm.Add(%v) = (%d, nil), want error", kt, got)
 	}
 }
 

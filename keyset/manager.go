@@ -20,9 +20,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 
@@ -131,9 +131,13 @@ func (km *Manager) Add(kt *tinkpb.KeyTemplate) (uint32, error) {
 	}
 
 	// Fallback to legacy registry.
-	keyData, err := registry.NewKeyData(kt)
+	keyManager, err := keymanagerregistry.Lookup(kt.GetTypeUrl())
 	if err != nil {
-		return 0, fmt.Errorf("keyset.Manager: cannot create KeyData: %s", err)
+		return 0, fmt.Errorf("keyset.Manager: cannot create KeyData: %v", err)
+	}
+	keyData, err := keyManager.NewKeyData(kt.GetValue())
+	if err != nil {
+		return 0, fmt.Errorf("keyset.Manager: cannot create KeyData: %v", err)
 	}
 	keySerialization, err := protoserialization.NewKeySerialization(keyData, kt.OutputPrefixType, idRequirement)
 	if err != nil {

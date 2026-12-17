@@ -21,9 +21,11 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
@@ -91,6 +93,23 @@ func (k *stubKey) IDRequirement() (uint32, bool) { return 123, true }
 
 type stubPrimitive struct {
 	ID uint32
+}
+
+type stubKeyManager struct {
+	typeURL   string
+	primitive any
+}
+
+var _ keymanagerregistry.KeyManager = (*stubKeyManager)(nil)
+
+func (km *stubKeyManager) Primitive([]byte) (any, error) { return km.primitive, nil }
+func (km *stubKeyManager) NewKey([]byte) (proto.Message, error) {
+	return nil, errors.New("not implemented")
+}
+func (km *stubKeyManager) DoesSupport(typeURL string) bool { return typeURL == km.typeURL }
+func (km *stubKeyManager) TypeURL() string                 { return km.typeURL }
+func (km *stubKeyManager) NewKeyData([]byte) (*tinkpb.KeyData, error) {
+	return nil, errors.New("not implemented")
 }
 
 func TestPrimitiveFromKey(t *testing.T) {
@@ -250,6 +269,62 @@ func TestPrimitiveFromKeyErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, err := registryConfig.PrimitiveFromKey(tc.key, tc.primitiveType, internalapi.Token{}); err == nil {
 				t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = %v, nil; want error", tc.key, tc.primitiveType, got)
+			}
+		})
+	}
+}
+
+func TestPrimitiveFromKey_LegacyKeyManagerEmptyOrNilKeyDataFails(t *testing.T) {
+	const typeURL = "type.googleapis.com/google.crypto.tink.RegistryConfigEmptyKeyTest"
+	if err := keymanagerregistry.Register(&stubKeyManager{
+		typeURL:   typeURL,
+		primitive: &stubPrimitive{ID: 123},
+	}); err != nil {
+		t.Fatalf("keymanagerregistry.Register(%q) err = %v, want nil", typeURL, err)
+	}
+	t.Cleanup(func() { keymanagerregistry.Unregister(typeURL) })
+
+	registryConfig := &registryconfig.RegistryConfig{}
+	primitiveType := reflect.TypeFor[*stubPrimitive]()
+
+	// Verify the registered stub key manager works when serialized key bytes are non-empty.
+	validKey := mustCreateFallbackProtoKey(t, &tinkpb.KeyData{
+		TypeUrl:         typeURL,
+		Value:           []byte("key"),
+		KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+	})
+	if _, err := registryConfig.PrimitiveFromKey(validKey, primitiveType, internalapi.Token{}); err != nil {
+		t.Fatalf("registryConfig.PrimitiveFromKey(%v, %v) with non-empty value err = %v, want nil", validKey, primitiveType, err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		keyData *tinkpb.KeyData
+	}{
+		{
+			name:    "nil_key_data",
+			keyData: nil,
+		},
+		{
+			name: "nil_serialized_key",
+			keyData: &tinkpb.KeyData{
+				TypeUrl:         typeURL,
+				KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+			},
+		},
+		{
+			name: "empty_serialized_key",
+			keyData: &tinkpb.KeyData{
+				TypeUrl:         typeURL,
+				Value:           []byte{},
+				KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := mustCreateFallbackProtoKey(t, tc.keyData)
+			if got, err := registryConfig.PrimitiveFromKey(k, primitiveType, internalapi.Token{}); err == nil {
+				t.Errorf("registryConfig.PrimitiveFromKey(%v, %v) = (%v, nil), want error", k, primitiveType, got)
 			}
 		})
 	}

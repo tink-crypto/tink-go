@@ -25,7 +25,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/signature"
@@ -948,21 +948,23 @@ func TestPublicKeyFailsIfUnsupportedKey(t *testing.T) {
 }
 
 func TestPublicKeyFailsIfNotPrivateKeyManager(t *testing.T) {
-	registry.RegisterKeyManager(testutil.NewTestKeyManager([]byte(""), "some-test-key-URL"))
+	const nonPrivateKeyTypeURL = "type.googleapis.com/google.crypto.tink.NonPrivateKeyManagerTestKey"
+	if err := keymanagerregistry.Register(testutil.NewTestKeyManager([]byte(""), nonPrivateKeyTypeURL)); err != nil {
+		t.Fatalf("keymanagerregistry.Register(%q) err = %v, want nil", nonPrivateKeyTypeURL, err)
+	}
+	t.Cleanup(func() { keymanagerregistry.Unregister(nonPrivateKeyTypeURL) })
 	keyData := &tinkpb.KeyData{
-		TypeUrl:         testKeyURL,
+		TypeUrl:         nonPrivateKeyTypeURL,
 		Value:           []byte("123"),
 		KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
 	}
 	keySerialization := newKeySerialization(t, keyData, tinkpb.OutputPrefixType_TINK, 123)
 	fallbackPrivateKey, err := protoserialization.NewFallbackProtoPrivateKey(keySerialization)
 	if err != nil {
-		t.Errorf("protoserialization.NewFallbackProtoPrivateKey(keySerialization) err = %v, want nil", err)
+		t.Fatalf("protoserialization.NewFallbackProtoPrivateKey(%v) err = %v, want nil", keySerialization, err)
 	}
-	_, err = fallbackPrivateKey.PublicKey()
-	fmt.Println(err)
-	if err == nil {
-		t.Errorf("fallbackPrivateKey.PublicKey() err = nil, want error")
+	if got, err := fallbackPrivateKey.PublicKey(); err == nil {
+		t.Errorf("fallbackPrivateKey.PublicKey() = (%v, nil), want error", got)
 	}
 }
 

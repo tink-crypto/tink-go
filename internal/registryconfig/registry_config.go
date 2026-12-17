@@ -22,9 +22,9 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig/legacyprimitive"
@@ -41,7 +41,7 @@ type RegistryConfig struct{}
 // It first looks up a typed constructor via
 // [primitiveregistry.PrimitiveFromKey]. Only when no typed constructor is
 // registered for (key, primitiveType) does it fall back to the legacy
-// [registry.KeyManager] path, checking that the resulting primitive is
+// [keymanagerregistry.KeyManager] path, checking that the resulting primitive is
 // assignable to primitiveType.
 func (c *RegistryConfig) PrimitiveFromKey(key key.Key, primitiveType reflect.Type, _ internalapi.Token) (any, error) {
 	if primitiveType == nil {
@@ -128,5 +128,16 @@ func rawLegacyKeyManagerPrimitive(k key.Key) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return registry.PrimitiveFromKeyData(ps.KeyData())
+	keyData := ps.KeyData()
+	if keyData == nil {
+		return nil, fmt.Errorf("registryconfig: invalid key data")
+	}
+	if len(keyData.GetValue()) == 0 {
+		return nil, fmt.Errorf("registryconfig: invalid serialized key")
+	}
+	km, err := keymanagerregistry.Lookup(keyData.GetTypeUrl())
+	if err != nil {
+		return nil, err
+	}
+	return km.Primitive(keyData.GetValue())
 }

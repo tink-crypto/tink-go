@@ -32,32 +32,20 @@ import (
 	"fmt"
 
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
-	"github.com/tink-crypto/tink-go/v2/internal/syncmap"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
-)
-
-var (
-	keyManagers = syncmap.New[string, KeyManager]() // typeURL -> KeyManager
 )
 
 // RegisterKeyManager registers the given key manager.
 // Does not allow to overwrite existing key managers.
 func RegisterKeyManager(keyManager KeyManager) error {
-	typeURL := keyManager.TypeURL()
-	if _, existed := keyManagers.LoadOrStore(typeURL, keyManager); existed {
-		return fmt.Errorf("registry.RegisterKeyManager: type %s already registered", typeURL)
-	}
-	return nil
+	return keymanagerregistry.Register(keyManager)
 }
 
 // GetKeyManager returns the key manager for the given typeURL if existed.
 func GetKeyManager(typeURL string) (KeyManager, error) {
-	keyManager, existed := keyManagers.Load(typeURL)
-	if !existed {
-		return nil, fmt.Errorf("registry.GetKeyManager: unsupported key type: %s", typeURL)
-	}
-	return keyManager, nil
+	return keymanagerregistry.Lookup(typeURL)
 }
 
 // NewKeyData generates a new KeyData for the given key template.
@@ -65,7 +53,7 @@ func NewKeyData(template *tinkpb.KeyTemplate) (*tinkpb.KeyData, error) {
 	if template == nil {
 		return nil, fmt.Errorf("registry.NewKeyData: invalid key template")
 	}
-	keyManager, err := GetKeyManager(template.TypeUrl)
+	keyManager, err := keymanagerregistry.Lookup(template.TypeUrl)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +78,7 @@ func Primitive(typeURL string, serializedKey []byte) (any, error) {
 	if len(serializedKey) == 0 {
 		return nil, fmt.Errorf("registry.Primitive: invalid serialized key")
 	}
-	keyManager, err := GetKeyManager(typeURL)
+	keyManager, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
 		return nil, err
 	}
@@ -119,4 +107,6 @@ func GetKMSClient(keyURI string) (KMSClient, error) {
 // Does nothing if the key manager is not registered.
 //
 // This function is intended to be used in tests only and is an internal API.
-func UnregisterKeyManager(typeURL string, _ internalapi.Token) { keyManagers.Delete(typeURL) }
+func UnregisterKeyManager(typeURL string, _ internalapi.Token) {
+	keymanagerregistry.Unregister(typeURL)
+}

@@ -23,7 +23,7 @@ import (
 	"reflect"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/outputprefix"
 	"github.com/tink-crypto/tink-go/v2/internal/syncmap"
 	"github.com/tink-crypto/tink-go/v2/key"
@@ -221,11 +221,11 @@ func NewFallbackProtoPrivateKey(protoKeySerialization *KeySerialization) (*Fallb
 // PublicKey returns the public key of the private key.
 func (k *FallbackProtoPrivateKey) PublicKey() (key.Key, error) {
 	privKeyData := k.protoKeySerialization.KeyData()
-	keyManager, err := registry.GetKeyManager(privKeyData.GetTypeUrl())
+	keyManager, err := keymanagerregistry.Lookup(privKeyData.GetTypeUrl())
 	if err != nil {
 		return nil, err
 	}
-	privateKeyManager, ok := keyManager.(registry.PrivateKeyManager)
+	privateKeyManager, ok := keyManager.(keymanagerregistry.PrivateKeyManager)
 	if !ok {
 		return nil, fmt.Errorf("%s does not correspond to a PrivateKeyManager", privKeyData.GetTypeUrl())
 	}
