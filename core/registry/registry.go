@@ -115,13 +115,6 @@ func GetKMSClient(keyURI string) (KMSClient, error) {
 	return kmsregistry.Lookup(keyURI)
 }
 
-// ClearKMSClients removes all registered KMS clients.
-//
-// Should only be used in tests.
-func ClearKMSClients() {
-	kmsregistry.Clear()
-}
-
 // UnregisterKeyManager unregisters the key manager for the given typeURL.
 // Does nothing if the key manager is not registered.
 //

@@ -22,6 +22,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
+	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/mac"
 	"github.com/tink-crypto/tink-go/v2/testing/fakekms"
@@ -70,7 +71,7 @@ func TestNewKMSEnvelopeAEADKeyWithInvalidSerializedKeyFormat(t *testing.T) {
 		t.Fatalf("fakekms.NewClient() err = %v", err)
 	}
 	registry.RegisterKMSClient(fakeClient)
-	defer registry.ClearKMSClients()
+	defer kmsregistry.Clear()
 
 	// Create DEK template with unset embedded key parameters.
 	dekFormat := &ctrhmacpb.AesCtrHmacAeadKeyFormat{
@@ -135,7 +136,7 @@ func TestKMSEnvelopeAEADWithTinkPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 	registry.RegisterKMSClient(client)
-	defer registry.ClearKMSClients()
+	defer kmsregistry.Clear()
 
 	// Keyset that was created with
 	// aead.CreateKMSEnvelopeAEADKeyTemplate(keyURI, aead.AES256GCMKeyTemplate()), and then serialized

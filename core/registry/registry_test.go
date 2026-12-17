@@ -228,23 +228,3 @@ func TestRegisterTwoKmsClientsForSameUri_firstGetsReturned(t *testing.T) {
 		t.Errorf("registry.GetKMSClient(\"fake-kms://abc123\") = %v, want abcClient", got)
 	}
 }
-
-func TestClearKMSClients(t *testing.T) {
-	client, err := fakekms.NewClient("fake-kms://xyz")
-	if err != nil {
-		t.Fatalf("fakekms.NewClient(\"fake-kms://xyz\") err = %s, want nil", err)
-	}
-	registry.RegisterKMSClient(client)
-
-	_, err = registry.GetKMSClient("fake-kms://xyz-123")
-	if err != nil {
-		t.Errorf("registry.GetKMSClient(\"fake-kms://xyz-123\") err = %s, want nil", err)
-	}
-
-	registry.ClearKMSClients()
-
-	_, err = registry.GetKMSClient("fake-kms://xyz-123")
-	if err == nil {
-		t.Errorf("registry.GetKMSClient(\"fake-kms://xyz-123\") succeeded, want error")
-	}
-}

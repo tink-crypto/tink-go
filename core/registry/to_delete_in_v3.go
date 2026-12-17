@@ -18,6 +18,7 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
+	"github.com/tink-crypto/tink-go/v2/internal/kmsregistry"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
@@ -33,4 +34,11 @@ func NewKey(template *tinkpb.KeyTemplate) (proto.Message, error) {
 		return nil, err
 	}
 	return keyManager.NewKey(template.Value)
+}
+
+// ClearKMSClients removes all registered KMS clients.
+//
+// Should only be used in tests.
+func ClearKMSClients() {
+	kmsregistry.Clear()
 }

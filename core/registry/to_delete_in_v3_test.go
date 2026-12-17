@@ -16,12 +16,15 @@ package registry
 
 import (
 	"bytes"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/tink"
 	testonlypb "github.com/tink-crypto/tink-go/v2/proto/test_only_key_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -91,5 +94,54 @@ func TestNewKeyFailsWithUnregisteredTypeURL(t *testing.T) {
 
 	if _, err := NewKey(template); err == nil {
 		t.Errorf("NewKey(%v) err = nil, want error", template)
+	}
+}
+
+type stubKMSClient struct {
+	prefix string
+}
+
+var _ KMSClient = (*stubKMSClient)(nil)
+
+func (c *stubKMSClient) Supported(keyURI string) bool {
+	return strings.HasPrefix(keyURI, c.prefix)
+}
+
+func (c *stubKMSClient) GetAEAD(keyURI string) (tink.AEAD, error) {
+	return nil, errors.New("stubKMSClient: GetAEAD is not implemented")
+}
+
+func TestClearKMSClients(t *testing.T) {
+	t.Cleanup(ClearKMSClients)
+
+	client1 := &stubKMSClient{prefix: "stub-kms://prefix1/"}
+	client2 := &stubKMSClient{prefix: "stub-kms://prefix2/"}
+	RegisterKMSClient(client1)
+	RegisterKMSClient(client2)
+
+	uri1 := "stub-kms://prefix1/key"
+	uri2 := "stub-kms://prefix2/key"
+	got1, err := GetKMSClient(uri1)
+	if err != nil {
+		t.Fatalf("GetKMSClient(%q) before ClearKMSClients() err = %v, want nil", uri1, err)
+	}
+	if got1 != client1 {
+		t.Errorf("GetKMSClient(%q) before ClearKMSClients() = %v, want %v", uri1, got1, client1)
+	}
+	got2, err := GetKMSClient(uri2)
+	if err != nil {
+		t.Fatalf("GetKMSClient(%q) before ClearKMSClients() err = %v, want nil", uri2, err)
+	}
+	if got2 != client2 {
+		t.Errorf("GetKMSClient(%q) before ClearKMSClients() = %v, want %v", uri2, got2, client2)
+	}
+
+	ClearKMSClients()
+
+	if _, err := GetKMSClient(uri1); err == nil {
+		t.Errorf("GetKMSClient(%q) after ClearKMSClients() err = nil, want error", uri1)
+	}
+	if _, err := GetKMSClient(uri2); err == nil {
+		t.Errorf("GetKMSClient(%q) after ClearKMSClients() err = nil, want error", uri2)
 	}
 }
