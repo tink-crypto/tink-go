@@ -31,6 +31,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/factoryutil"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
@@ -43,9 +44,9 @@ import (
 
 func mustGetLegacyKeyManager(t *testing.T) registry.KeyManager {
 	t.Helper()
-	km, err := registry.GetKeyManager(keytest.LegacyKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(keytest.LegacyKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", keytest.LegacyKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", keytest.LegacyKeyTypeURL, err)
 	}
 	return km
 }

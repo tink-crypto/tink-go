@@ -20,6 +20,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	jepb "github.com/tink-crypto/tink-go/v2/proto/jwt_ecdsa_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -30,9 +31,9 @@ const (
 )
 
 func TestECDSASignerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	if !km.DoesSupport(testECDSASignerKeyType) {
 		t.Errorf("km.DoesSupport(%q) = false, want true", testECDSASignerKeyType)
@@ -43,9 +44,9 @@ func TestECDSASignerDoesSupport(t *testing.T) {
 }
 
 func TestECDSASignerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	if km.TypeURL() != testECDSASignerKeyType {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), testECDSASignerKeyType)
@@ -53,9 +54,9 @@ func TestECDSASignerTypeURL(t *testing.T) {
 }
 
 func TestECDSASignerNewKeyWithEmptyKeyFormatFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	if _, err := km.NewKey(nil); err == nil {
 		t.Errorf("km.NewKey(nil) err = nil, want error")
@@ -71,9 +72,9 @@ func createECDSASerializedKeyFormat(algorithm jepb.JwtEcdsaAlgorithm, version ui
 }
 
 func TestECDSASignerNewKeyWithInvalidAlgorithmFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	keyFormat, err := createECDSASerializedKeyFormat(jepb.JwtEcdsaAlgorithm_ES_UNKNOWN, testECDSASignerVersion)
 	if err != nil {
@@ -104,9 +105,9 @@ func TestECDSASignerNewKeyGeneratesValidKey(t *testing.T) {
 		},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			km, err := registry.GetKeyManager(testECDSASignerKeyType)
+			km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 			if err != nil {
-				t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+				t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 			}
 			keyFormat, err := createECDSASerializedKeyFormat(tc.algorithm, testECDSASignerVersion)
 			if err != nil {
@@ -135,9 +136,9 @@ func TestECDSASignerNewKeyGeneratesValidKey(t *testing.T) {
 }
 
 func TestECDSASignerNewKeyGeneratesDifferentKeys(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	keyFormat, err := createECDSASerializedKeyFormat(jepb.JwtEcdsaAlgorithm_ES256, testECDSASignerVersion)
 	if err != nil {
@@ -165,9 +166,9 @@ func TestECDSASignerNewKeyGeneratesDifferentKeys(t *testing.T) {
 }
 
 func TestECDSASignerNewKeyDataWithEmptyKeyFormatFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	if _, err := km.NewKeyData(nil); err == nil {
 		t.Errorf("km.NewKeyData(nil) err = nil, want error")
@@ -175,9 +176,9 @@ func TestECDSASignerNewKeyDataWithEmptyKeyFormatFails(t *testing.T) {
 }
 
 func TestECDSASignerNewKeyDataWithInvalidAlgorithmFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	keyFormat, err := createECDSASerializedKeyFormat(jepb.JwtEcdsaAlgorithm_ES_UNKNOWN, testECDSASignerVersion)
 	if err != nil {
@@ -189,9 +190,9 @@ func TestECDSASignerNewKeyDataWithInvalidAlgorithmFails(t *testing.T) {
 }
 
 func TestECDSASignerNewKeyDataGeneratesValidKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	keyFormat, err := createECDSASerializedKeyFormat(jepb.JwtEcdsaAlgorithm_ES256, testECDSASignerVersion)
 	if err != nil {
@@ -210,9 +211,9 @@ func TestECDSASignerNewKeyDataGeneratesValidKeyData(t *testing.T) {
 }
 
 func TestECDSASignerPublicKeyDataWithEmptyKeyFormatFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	pkm, ok := km.(registry.PrivateKeyManager)
 	if !ok {
@@ -249,9 +250,9 @@ func createSerializedECDSAKey() ([]byte, error) {
 }
 
 func TestECDSASignerPublicKeyDataGeneratesValidKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSASignerKeyType, err)
 	}
 	pkm, ok := km.(registry.PrivateKeyManager)
 	if !ok {
@@ -274,9 +275,9 @@ func TestECDSASignerPublicKeyDataGeneratesValidKeyData(t *testing.T) {
 }
 
 func TestECDSASignerPrimitiveAlwaysFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSASignerKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSASignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q): %v", testECDSASignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q): %v", testECDSASignerKeyType, err)
 	}
 	k, err := createECDSAKey()
 	if err != nil {

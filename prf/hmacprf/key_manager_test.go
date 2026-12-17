@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/prf"
 	"github.com/tink-crypto/tink-go/v2/prf/subtle"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
@@ -32,9 +32,9 @@ import (
 )
 
 func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testKeys := genValidHMACPRFKeys()
 	for i := 0; i < len(testKeys); i++ {
@@ -53,9 +53,9 @@ func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key
 	testKeys := genInvalidHMACPRFKeys()
@@ -78,9 +78,9 @@ func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	serializedFormat, err := proto.Marshal(testutil.NewHMACPRFKeyFormat(commonpb.HashType_SHA256))
 	if err != nil {
@@ -112,9 +112,9 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testFormats := genValidHMACPRFKeyFormats()
 	for i := 0; i < len(testFormats); i++ {
@@ -133,9 +133,9 @@ func TestKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key formats
 	testFormats := genInvalidHMACPRFKeyFormats()
@@ -158,9 +158,9 @@ func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testFormats := genValidHMACPRFKeyFormats()
 	for i := 0; i < len(testFormats); i++ {
@@ -189,9 +189,9 @@ func TestKeyManagerNewKeyDataBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key formats
 	testFormats := genInvalidHMACPRFKeyFormats()
@@ -211,9 +211,9 @@ func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	if !km.DoesSupport(testutil.HMACPRFTypeURL) {
 		t.Errorf("km.DoesSupport() = false, want true")
@@ -224,9 +224,9 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	if km.TypeURL() != testutil.HMACPRFTypeURL {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), testutil.HMACPRFTypeURL)

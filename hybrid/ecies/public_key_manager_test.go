@@ -17,7 +17,7 @@ package ecies_test
 import (
 	"testing"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
 	eahpb "github.com/tink-crypto/tink-go/v2/proto/ecies_aead_hkdf_go_proto"
@@ -29,9 +29,9 @@ const (
 )
 
 func TestPublicKeyManagerPrimitive(t *testing.T) {
-	km, err := registry.GetKeyManager(publicKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", publicKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", publicKeyTypeURL, err)
 	}
 	serializedPublicKey := mustMarshal(t, makeValidECIESAEADHKDFPublicKey(t))
 
@@ -45,9 +45,9 @@ func TestPublicKeyManagerPrimitive(t *testing.T) {
 }
 
 func TestPublicKeyManagerPrimitiveErrors(t *testing.T) {
-	km, err := registry.GetKeyManager(publicKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", publicKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", publicKeyTypeURL, err)
 	}
 
 	testCases := []struct {

@@ -18,7 +18,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/signature/ecdsa"
 	"github.com/tink-crypto/tink-go/v2/testutil"
@@ -27,9 +27,9 @@ import (
 )
 
 func TestVerifierKeyManagerGetPrimitiveBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSAVerifierTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSAVerifierTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
 	}
 	for _, tc := range primitiveTestVectors(t) {
 		if tc.publicKey.Parameters().(*ecdsa.Parameters).Variant() != ecdsa.VariantNoPrefix {
@@ -57,9 +57,9 @@ func TestVerifierKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestVerifierKeyManagerWithInvalidPublicKeyFailsCreatingPrimitive(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSAVerifierTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSAVerifierTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
 	}
 	pubKey := testutil.NewRandomECDSAPublicKey(commonpb.HashType_SHA256, commonpb.EllipticCurveType_NIST_P256)
 	pubKey.X = []byte{0, 32, 0}
@@ -75,9 +75,9 @@ func TestVerifierKeyManagerWithInvalidPublicKeyFailsCreatingPrimitive(t *testing
 
 func TestVerifierKeyManagerGetPrimitiveWithInvalidInput_InvalidParams(t *testing.T) {
 	testParams := genInvalidECDSAParams()
-	keyManager, err := registry.GetKeyManager(testutil.ECDSAVerifierTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSAVerifierTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
 	}
 	for i := 0; i < len(testParams); i++ {
 		serializedKey, err := proto.Marshal(testutil.NewRandomECDSAPublicKey(testParams[i].hashType, testParams[i].curve))
@@ -103,9 +103,9 @@ func TestVerifierKeyManagerGetPrimitiveWithInvalidInput_InvalidParams(t *testing
 }
 
 func TestVerifierKeyManagerGetPrimitiveWithInvalidInput_InvalidVersion(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSAVerifierTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSAVerifierTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
 	}
 	key := testutil.NewRandomECDSAPublicKey(commonpb.HashType_SHA256, commonpb.EllipticCurveType_NIST_P256)
 	key.Version = testutil.ECDSAVerifierKeyVersion + 1
@@ -119,9 +119,9 @@ func TestVerifierKeyManagerGetPrimitiveWithInvalidInput_InvalidVersion(t *testin
 }
 
 func TestVerifierKeyManagerGetPrimitiveWithInvalidInput_NilInputAndParams(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSAVerifierTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSAVerifierTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSAVerifierTypeURL, err)
 	}
 	// Nil or empty input.
 	if _, err := keyManager.Primitive(nil); err == nil {

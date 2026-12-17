@@ -21,6 +21,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/hybrid/subtle"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
 	eahpb "github.com/tink-crypto/tink-go/v2/proto/ecies_aead_hkdf_go_proto"
@@ -32,9 +33,9 @@ const (
 )
 
 func TestPrivateKeyManagerPrimitive(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	serializedPrivateKey := mustMarshal(t, makeValidECIESAEADHKDFPrivateKey(t))
 
@@ -48,9 +49,9 @@ func TestPrivateKeyManagerPrimitive(t *testing.T) {
 }
 
 func TestPrivateKeyManagerPrimitiveErrors(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 
 	testCases := []struct {
@@ -96,9 +97,9 @@ func TestPrivateKeyManagerPrimitiveErrors(t *testing.T) {
 }
 
 func TestPrivateKeyManagerGetPublicKeyErrors(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 
 	testCases := []struct {
@@ -144,9 +145,9 @@ func TestPrivateKeyManagerGetPublicKeyErrors(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	serializedKeyFormat := mustMarshal(t, makeValidECIESAEADHKDFKeyFormat(t))
 
@@ -159,9 +160,9 @@ func TestPrivateKeyManagerNewKey(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKeyErrors(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 
 	testCases := []struct {

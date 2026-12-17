@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	jrsppb "github.com/tink-crypto/tink-go/v2/proto/jwt_rsa_ssa_pss_go_proto"
 	tpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
@@ -92,9 +93,9 @@ func makeValidJWTPSPrivateKey() (*jrsppb.JwtRsaSsaPssPrivateKey, error) {
 }
 
 func TestJWTPSSignerKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	if !km.DoesSupport(testJWTPSSignerKeyType) {
 		t.Errorf("DoesSupport(%q) = false, want true", testJWTPSSignerKeyType)
@@ -105,9 +106,9 @@ func TestJWTPSSignerKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestJWTPSSignerKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	if km.TypeURL() != testJWTPSSignerKeyType {
 		t.Errorf("TypeURL() = %v, want = %v", km.TypeURL(), testJWTPSSignerKeyType)
@@ -115,9 +116,9 @@ func TestJWTPSSignerKeyManagerTypeURL(t *testing.T) {
 }
 
 func TestJWTPSSignerPrimitiveAlwaysFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	privKey, err := makeValidJWTPSPrivateKey()
 	if err != nil {
@@ -133,9 +134,9 @@ func TestJWTPSSignerPrimitiveAlwaysFails(t *testing.T) {
 }
 
 func TestJWTPSSignerKeyManagerPublicKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	privKey, err := makeValidJWTPSPrivateKey()
 	if err != nil {
@@ -165,9 +166,9 @@ func TestJWTPSSignerKeyManagerPublicKeyData(t *testing.T) {
 }
 
 func TestJWTPSSignerKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	keyFormat := &jrsppb.JwtRsaSsaPssKeyFormat{
 		Version:           0,
@@ -211,9 +212,9 @@ func TestJWTPSSignerKeyManagerNewKeyDataFailsWithInvalidFormat(t *testing.T) {
 		name      string
 		keyFormat *jrsppb.JwtRsaSsaPssKeyFormat
 	}
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	for _, tc := range []testCase{
 		{
@@ -277,9 +278,9 @@ func TestJWTPSSignerKeyManagerNewKeyDataFailsWithInvalidFormat(t *testing.T) {
 }
 
 func TestJWTPSSignerKeyManagerNewKeyDataFailsWithNilKeyFormat(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	if _, err := km.NewKeyData(nil); err == nil {
 		t.Fatalf("NewKeyData() err = nil, want error")
@@ -290,9 +291,9 @@ func TestJWTPSSignerKeyManagerNewKeyDataFailsWithNilKeyFormat(t *testing.T) {
 }
 
 func TestJWTPSSignerKeyManagerNewKeyDataFailsWithInvalidSerializedKeyFormat(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSSignerKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSSignerKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSSignerKeyType, err)
 	}
 	if _, err := km.NewKeyData([]byte("invalid_serialization")); err == nil {
 		t.Fatalf("NewKeyData() err = nil, want error")

@@ -21,6 +21,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/mac/subtle"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testutil"
@@ -31,7 +32,7 @@ import (
 )
 
 func TestKeyManagerPrimitiveWorks(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("HMAC key manager not found: %s", err)
 	}
@@ -121,7 +122,7 @@ func TestKeyManagerPrimitiveWorks(t *testing.T) {
 }
 
 func TestKeyManagerPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain HMAC key manager: %s", err)
 	}
@@ -146,7 +147,7 @@ func TestKeyManagerPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain HMAC key manager: %s", err)
 	}
@@ -180,7 +181,7 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain HMAC key manager: %s", err)
 	}
@@ -208,7 +209,7 @@ func TestKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain HMAC key manager: %s", err)
 	}
@@ -233,7 +234,7 @@ func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataWorks(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain HMAC key manager: %s", err)
 	}
@@ -275,7 +276,7 @@ func TestKeyManagerNewKeyDataWorks(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("HMAC key manager not found: %s", err)
 	}
@@ -297,7 +298,7 @@ func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("HMAC key manager not found: %s", err)
 	}
@@ -310,7 +311,7 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HMACTypeURL)
 	if err != nil {
 		t.Errorf("HMAC key manager not found: %s", err)
 	}

@@ -25,10 +25,10 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
@@ -478,9 +478,9 @@ func TestGetKeyManager(t *testing.T) {
 		t.Fatalf("protoserialization.SerializeKey() err = %v, want nil", err)
 	}
 
-	km, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %v, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %v, want nil", err)
 	}
 	km.Primitive(keySerialization.KeyData().GetValue())
 	// It is expected to ignore the output prefix.

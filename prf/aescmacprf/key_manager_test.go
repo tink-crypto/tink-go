@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	_ "github.com/tink-crypto/tink-go/v2/prf/aescmacprf" // Register the key manager.
 	"github.com/tink-crypto/tink-go/v2/prf"
 	"github.com/tink-crypto/tink-go/v2/prf/subtle"
@@ -33,9 +33,9 @@ import (
 )
 
 func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testKeys := genValidCMACKeys()
 	for i := 0; i < len(testKeys); i++ {
@@ -54,9 +54,9 @@ func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key
 	testKeys := genInvalidCMACKeys()
@@ -79,9 +79,9 @@ func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	serializedFormat, err := proto.Marshal(testutil.NewAESCMACPRFKeyFormat())
 	if err != nil {
@@ -113,9 +113,9 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testFormats := genValidCMACKeyFormats()
 	for i := 0; i < len(testFormats); i++ {
@@ -134,9 +134,9 @@ func TestKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key formats
 	testFormats := genInvalidCMACKeyFormats()
@@ -159,9 +159,9 @@ func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testFormats := genValidCMACKeyFormats()
 	for i := 0; i < len(testFormats); i++ {
@@ -190,9 +190,9 @@ func TestKeyManagerNewKeyDataBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key formats
 	testFormats := genInvalidCMACKeyFormats()
@@ -212,9 +212,9 @@ func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	if !km.DoesSupport(testutil.AESCMACPRFTypeURL) {
 		t.Errorf("km.DoesSupport() = false, want true for %s", testutil.AESCMACPRFTypeURL)
@@ -225,9 +225,9 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCMACPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCMACPRFTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Errorf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	if km.TypeURL() != testutil.AESCMACPRFTypeURL {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), testutil.AESCMACPRFTypeURL)

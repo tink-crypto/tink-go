@@ -22,6 +22,7 @@ import (
 	aeadtestutil "github.com/tink-crypto/tink-go/v2/aead/internal/testutil"
 	"github.com/tink-crypto/tink-go/v2/aead/subtle"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	gcmsivpb "github.com/tink-crypto/tink-go/v2/proto/aes_gcm_siv_go_proto"
@@ -31,9 +32,9 @@ import (
 var aesGCMSIVKeySizes = []uint32{16, 32}
 
 func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	for _, keySize := range aesGCMSIVKeySizes {
 		t.Run(fmt.Sprintf("keySize=%d", keySize), func(t *testing.T) {
@@ -66,9 +67,9 @@ func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	// invalid AESGCMSIVKey
 	testKeys := genInvalidAESGCMSIVKeys()
@@ -92,9 +93,9 @@ func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	format := testutil.NewAESGCMSIVKeyFormat(32)
 	serializedFormat, err := proto.Marshal(format)
@@ -127,9 +128,9 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	for _, keySize := range aesGCMSIVKeySizes {
 		format := testutil.NewAESGCMSIVKeyFormat(uint32(keySize))
@@ -151,9 +152,9 @@ func TestKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	// bad format
 	badFormats := genInvalidAESGCMSIVKeyFormats()
@@ -177,9 +178,9 @@ func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	for _, keySize := range aesGCMSIVKeySizes {
 		format := testutil.NewAESGCMSIVKeyFormat(uint32(keySize))
@@ -232,9 +233,9 @@ func TestKeyManagerNewKeyDataBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	badFormats := genInvalidAESGCMSIVKeyFormats()
 	for i := 0; i < len(badFormats); i++ {
@@ -258,9 +259,9 @@ func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	if !keyManager.DoesSupport(testutil.AESGCMSIVTypeURL) {
 		t.Errorf("DoesSupport(typeURL=%s): got false, want true", testutil.AESGCMSIVTypeURL)
@@ -271,12 +272,12 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMSIVTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMSIVTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(typeURL=%s): Cannot obtain AES-GCM-SIV key manager; err=%v", testutil.AESGCMSIVTypeURL, err)
 	}
 	if keyManager.TypeURL() != testutil.AESGCMSIVTypeURL {
-		t.Errorf("GetKeyManager(%s): Incorrect key type for key manager, got %s, want %s.", testutil.AESGCMSIVTypeURL, keyManager.TypeURL(), testutil.AESGCMSIVTypeURL)
+		t.Errorf("keymanagerregistry.Lookup(%s): Incorrect key type for key manager, got %s, want %s.", testutil.AESGCMSIVTypeURL, keyManager.TypeURL(), testutil.AESGCMSIVTypeURL)
 	}
 }
 

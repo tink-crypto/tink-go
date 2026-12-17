@@ -24,6 +24,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	_ "github.com/tink-crypto/tink-go/v2/hybrid/hpke" // Import to register the HPKE key managers.
 	"github.com/tink-crypto/tink-go/v2/hybrid/internal/hpke"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	hpkepb "github.com/tink-crypto/tink-go/v2/proto/hpke_go_proto"
@@ -36,9 +37,9 @@ const (
 )
 
 func TestPrivateKeyManagerPrimitiveRejectsInvalidPrivateKeyVersion(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	params := &hpkepb.HpkeParams{
 		Kem:  hpkepb.HpkeKem_DHKEM_X25519_HKDF_SHA256,
@@ -57,9 +58,9 @@ func TestPrivateKeyManagerPrimitiveRejectsInvalidPrivateKeyVersion(t *testing.T)
 }
 
 func TestPrivateKeyManagerPrimitiveRejectsInvalidPublicKeyVersion(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	params := &hpkepb.HpkeParams{
 		Kem:  hpkepb.HpkeKem_DHKEM_X25519_HKDF_SHA256,
@@ -78,9 +79,9 @@ func TestPrivateKeyManagerPrimitiveRejectsInvalidPublicKeyVersion(t *testing.T) 
 }
 
 func TestPrivateKeyManagerPrimitiveRejectsInvalidParams(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 
 	tests := []struct {
@@ -124,9 +125,9 @@ func TestPrivateKeyManagerPrimitiveRejectsInvalidParams(t *testing.T) {
 }
 
 func TestPrivateKeyManagerPrimitiveRejectsMissingParams(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	_, serializedPrivKey := serializedPubPrivKeys(t, nil)
 	if _, err := km.Primitive(serializedPrivKey); err == nil {
@@ -135,9 +136,9 @@ func TestPrivateKeyManagerPrimitiveRejectsMissingParams(t *testing.T) {
 }
 
 func TestPrivateKeyManagerPrimitiveRejectsNilKey(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if _, err := km.Primitive(nil); err == nil {
 		t.Error("Primitive() err = nil, want error")
@@ -145,9 +146,9 @@ func TestPrivateKeyManagerPrimitiveRejectsNilKey(t *testing.T) {
 }
 
 func TestPrivateKeyManagerPrimitiveEncryptDecrypt(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	pt := random.GetRandomBytes(200)
 	ctxInfo := random.GetRandomBytes(100)
@@ -192,9 +193,9 @@ func TestPrivateKeyManagerPrimitiveEncryptDecrypt(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKeyRejectsNilKeyFormat(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if _, err := km.NewKey(nil); err == nil {
 		t.Error("NewKey() err = nil, want error")
@@ -202,9 +203,9 @@ func TestPrivateKeyManagerNewKeyRejectsNilKeyFormat(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKeyRejectsInvalidKeyFormat(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	serializedKeyFormatUnknownKEM, err := proto.Marshal(
 		&hpkepb.HpkeParams{
@@ -253,9 +254,9 @@ func TestPrivateKeyManagerNewKeyRejectsInvalidKeyFormat(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKeyEncryptDecrypt(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 
 	wantPT := random.GetRandomBytes(200)
@@ -336,9 +337,9 @@ func TestPrivateKeyManagerNewKeyEncryptDecrypt(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKeyDataRejectsNilKeyFormat(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if _, err := km.NewKeyData(nil); err == nil {
 		t.Error("NewKey() err = nil, want error")
@@ -346,9 +347,9 @@ func TestPrivateKeyManagerNewKeyDataRejectsNilKeyFormat(t *testing.T) {
 }
 
 func TestPrivateKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 
 	for _, aeadID := range hpkeAEADs {
@@ -400,9 +401,9 @@ func TestPrivateKeyManagerNewKeyData(t *testing.T) {
 }
 
 func TestPrivateKeyManagerPublicKeyDataRejectsInvalidPrivateKeyVersion(t *testing.T) {
-	k, err := registry.GetKeyManager(privateKeyTypeURL)
+	k, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	km, ok := k.(registry.PrivateKeyManager)
 	if !ok {
@@ -425,9 +426,9 @@ func TestPrivateKeyManagerPublicKeyDataRejectsInvalidPrivateKeyVersion(t *testin
 }
 
 func TestPrivateKeyManagerPublicKeyDataRejectsInvalidPublicKeyVersion(t *testing.T) {
-	k, err := registry.GetKeyManager(privateKeyTypeURL)
+	k, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	km, ok := k.(registry.PrivateKeyManager)
 	if !ok {
@@ -450,9 +451,9 @@ func TestPrivateKeyManagerPublicKeyDataRejectsInvalidPublicKeyVersion(t *testing
 }
 
 func TestPrivateKeyManagerPublicKeyDataRejectsNilKey(t *testing.T) {
-	k, err := registry.GetKeyManager(privateKeyTypeURL)
+	k, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	km, ok := k.(registry.PrivateKeyManager)
 	if !ok {
@@ -464,9 +465,9 @@ func TestPrivateKeyManagerPublicKeyDataRejectsNilKey(t *testing.T) {
 }
 
 func TestPrivateKeyManagerPublicKeyData(t *testing.T) {
-	k, err := registry.GetKeyManager(privateKeyTypeURL)
+	k, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	km, ok := k.(registry.PrivateKeyManager)
 	if !ok {
@@ -505,9 +506,9 @@ func TestPrivateKeyManagerPublicKeyData(t *testing.T) {
 }
 
 func TestPrivateKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if !km.DoesSupport(privateKeyTypeURL) {
 		t.Errorf("DoesSupport(%q) = false, want true", privateKeyTypeURL)
@@ -519,9 +520,9 @@ func TestPrivateKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestPrivateKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if km.TypeURL() != privateKeyTypeURL {
 		t.Errorf("TypeURL = %q, want %q", km.TypeURL(), privateKeyTypeURL)

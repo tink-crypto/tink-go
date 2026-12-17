@@ -17,25 +17,25 @@ package aead_test
 import (
 	"testing"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 )
 
 func TestAEADInit(t *testing.T) {
 	// Check that the AES-GCM key manager is in the global registry.
-	_, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	_, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}
 
 	// Check that the ChaCha20Poly1305 key manager is in the global registry.
-	_, err = registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	_, err = keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}
 
 	// Check that the XChaCha20Poly1305 key manager is in the global registry.
-	_, err = registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	_, err = keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}

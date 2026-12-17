@@ -19,16 +19,16 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	jepb "github.com/tink-crypto/tink-go/v2/proto/jwt_ecdsa_go_proto"
 )
 
 const testECDSAVerifierKeyType = "type.googleapis.com/google.crypto.tink.JwtEcdsaPublicKey"
 
 func TestECDSAVerifierNotImplemented(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSAVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSAVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
 	}
 	if _, err := km.NewKey(nil); err == nil {
 		t.Errorf("km.NewKey() err = nil, want error")
@@ -36,9 +36,9 @@ func TestECDSAVerifierNotImplemented(t *testing.T) {
 }
 
 func TestECDSAVerifierDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSAVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSAVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
 	}
 	if !km.DoesSupport(testECDSAVerifierKeyType) {
 		t.Errorf("km.DoesSupport(%q) = false, want true", testECDSAVerifierKeyType)
@@ -49,9 +49,9 @@ func TestECDSAVerifierDoesSupport(t *testing.T) {
 }
 
 func TestECDSAVerifierTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSAVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSAVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
 	}
 	if km.TypeURL() != testECDSAVerifierKeyType {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), testECDSAVerifierKeyType)
@@ -90,9 +90,9 @@ func createECDSASerializedPublicKey(algorithm jepb.JwtEcdsaAlgorithm, kid *strin
 }
 
 func TestECDSAVerifierPrimitiveAlwaysFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testECDSAVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testECDSAVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testECDSAVerifierKeyType, err)
 	}
 	serializedPubKey, err := createECDSASerializedPublicKey(jepb.JwtEcdsaAlgorithm_ES256, refString("1234"), 0 /*=version*/)
 	if err != nil {

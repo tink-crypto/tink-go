@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	jrsppb "github.com/tink-crypto/tink-go/v2/proto/jwt_rsa_ssa_pss_go_proto"
 )
 
@@ -51,9 +51,9 @@ func makeValidPSPublicKey() (*jrsppb.JwtRsaSsaPssPublicKey, error) {
 }
 
 func TestJWTPSVerifierNotImplemented(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
 	}
 	keyFormat := &jrsppb.JwtRsaSsaPssKeyFormat{
 		Version:           0,
@@ -74,9 +74,9 @@ func TestJWTPSVerifierNotImplemented(t *testing.T) {
 }
 
 func TestJWTPSVerifierDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
 	}
 	if !km.DoesSupport(testJWTPSVerifierKeyType) {
 		t.Errorf("DoesSupport(%q) = false, want true", testJWTPSVerifierKeyType)
@@ -87,9 +87,9 @@ func TestJWTPSVerifierDoesSupport(t *testing.T) {
 }
 
 func TestJWTPSVerifierTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
 	}
 	if km.TypeURL() != testJWTPSVerifierKeyType {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), testJWTPSVerifierKeyType)
@@ -97,9 +97,9 @@ func TestJWTPSVerifierTypeURL(t *testing.T) {
 }
 
 func TestJWTPSVerifierPrimitiveAlwaysFails(t *testing.T) {
-	km, err := registry.GetKeyManager(testJWTPSVerifierKeyType)
+	km, err := keymanagerregistry.Lookup(testJWTPSVerifierKeyType)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testJWTPSVerifierKeyType, err)
 	}
 	pubKey, err := makeValidPSPublicKey()
 	if err != nil {

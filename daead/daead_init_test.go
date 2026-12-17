@@ -17,13 +17,13 @@ package daead_test
 import (
 	"testing"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 )
 
 func TestDeterministicAEADInit(t *testing.T) {
 	// Check that the AES-SIV key manager is in the global registry.
-	_, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	_, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}

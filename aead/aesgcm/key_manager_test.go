@@ -22,8 +22,8 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	aeadtestutil "github.com/tink-crypto/tink-go/v2/aead/internal/testutil"
 	"github.com/tink-crypto/tink-go/v2/aead/subtle"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -34,7 +34,7 @@ import (
 var keySizes = []uint32{16, 32}
 
 func TestAESGCMGetPrimitiveBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -66,7 +66,7 @@ func TestAESGCMGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestAESGCMGetPrimitiveWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -92,7 +92,7 @@ func TestAESGCMGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestAESGCMNewKeyMultipleTimes(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -127,7 +127,7 @@ func TestAESGCMNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestAESGCMNewKeyBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -149,7 +149,7 @@ func TestAESGCMNewKeyBasic(t *testing.T) {
 }
 
 func TestAESGCMNewKeyWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -175,7 +175,7 @@ func TestAESGCMNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestAESGCMNewKeyDataBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -206,7 +206,7 @@ func TestAESGCMNewKeyDataBasic(t *testing.T) {
 }
 
 func TestAESGCMNewKeyDataWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -231,7 +231,7 @@ func TestAESGCMNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestAESGCMDoesSupport(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}
@@ -244,7 +244,7 @@ func TestAESGCMDoesSupport(t *testing.T) {
 }
 
 func TestAESGCMTypeURL(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESGCMTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESGCMTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-GCM key manager: %s", err)
 	}

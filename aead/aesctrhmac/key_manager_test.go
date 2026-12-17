@@ -21,7 +21,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead"
 	aeadtestutil "github.com/tink-crypto/tink-go/v2/aead/internal/testutil"
 	"github.com/tink-crypto/tink-go/v2/aead/subtle"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	subtleMac "github.com/tink-crypto/tink-go/v2/mac/subtle"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -38,9 +38,9 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 		t.Fatalf("proto.Unmarshal(keyTemplate.Value, aeadKeyFormat) err = %v, want nil", err)
 	}
 
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACAEADTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACAEADTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
 	}
 
 	keys := make(map[string]bool)
@@ -73,9 +73,9 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyWithInvalidSerializedKeyFormat(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACAEADTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACAEADTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
 	}
 
 	keyFormatWithNilParams := &achpb.AesCtrHmacAeadKeyFormat{
@@ -161,9 +161,9 @@ func mustCreateSubtleAEAD(t *testing.T, key []byte, ivSize int, hashAlgo string,
 }
 
 func TestKeyManagerPrimitive(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACAEADTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACAEADTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
 	}
 
 	key := &achpb.AesCtrHmacAeadKey{
@@ -203,9 +203,9 @@ func TestKeyManagerPrimitive(t *testing.T) {
 }
 
 func TestKeyManagerPrimitiveWithInvalidKey(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACAEADTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACAEADTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.AESCTRHMACAEADTypeURL, err)
 	}
 
 	emptyKey := &achpb.AesCtrHmacAeadKey{}

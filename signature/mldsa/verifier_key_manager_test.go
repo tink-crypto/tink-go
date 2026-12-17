@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	tinkmldsa "github.com/tink-crypto/tink-go/v2/signature/mldsa"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -57,9 +57,9 @@ func TestVerifierKeyManagerGetPrimitiveBasic(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.MlDsaPublicKey")
+			km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.MlDsaPublicKey")
 			if err != nil {
-				t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", "type.googleapis.com/google.crypto.tink.MlDsaPublicKey", err)
+				t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", "type.googleapis.com/google.crypto.tink.MlDsaPublicKey", err)
 			}
 			params, err := tinkmldsa.NewParameters(tc.instance, tinkmldsa.VariantNoPrefix)
 			if err != nil {
@@ -89,7 +89,7 @@ func TestVerifierKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestVerifierKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.MlDsaPublicKey")
+	km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.MlDsaPublicKey")
 	if err != nil {
 		t.Errorf("cannot obtain MLDSAVerifier key manager: %s", err)
 	}

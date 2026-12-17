@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	tinked25519 "github.com/tink-crypto/tink-go/v2/signature/ed25519"
@@ -35,9 +36,9 @@ import (
 )
 
 func TestSignerKeyManagerGetPrimitiveBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ED25519SignerTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519SignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ED25519SignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ED25519SignerTypeURL, err)
 	}
 
 	// Taken from https://datatracker.ietf.org/doc/html/rfc8032#section-7.1 - TEST 3.
@@ -81,7 +82,7 @@ func TestSignerKeyManagerGetPrimitiveBasic(t *testing.T) {
 
 func TestSignerKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
 	// invalid params
-	km, err := registry.GetKeyManager(testutil.ED25519SignerTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519SignerTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ED25519Signer key manager: %s", err)
 	}
@@ -106,7 +107,7 @@ func TestSignerKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestSignerKeyManagerNewKeyBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ED25519SignerTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519SignerTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ED25519Signer key manager: %s", err)
 	}
@@ -125,7 +126,7 @@ func TestSignerKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestSignerKeyManagerPublicKeyDataBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ED25519SignerTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519SignerTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ED25519Signer key manager: %s", err)
 	}
@@ -157,7 +158,7 @@ func TestSignerKeyManagerPublicKeyDataBasic(t *testing.T) {
 }
 
 func TestSignerKeyManagerPublicKeyDataWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ED25519SignerTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519SignerTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ED25519Signer key manager: %s", err)
 	}

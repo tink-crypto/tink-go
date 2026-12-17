@@ -23,6 +23,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/signature/slhdsa"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
@@ -53,9 +54,9 @@ func TestSignerKeyManagerGetPrimitiveBasic(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
+			km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
 			if err != nil {
-				t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", "type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey", err)
+				t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", "type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey", err)
 			}
 
 			params, err := tinkslhdsa.NewParameters(tc.hashType, tc.keySize, tc.sigType, tinkslhdsa.VariantNoPrefix)
@@ -107,7 +108,7 @@ func TestSignerKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestSignerKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
+	km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
 	if err != nil {
 		t.Errorf("cannot obtain SLHDSASigner key manager: %s", err)
 	}
@@ -294,7 +295,7 @@ func TestSignerKeyManagerNewKeyDataBasic(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
+			km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
 			if err != nil {
 				t.Errorf("cannot obtain SLHDSASigner key manager: %s", err)
 			}
@@ -406,7 +407,7 @@ func TestSignerKeyManagerPublicKeyDataBasic(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
+			km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
 			if err != nil {
 				t.Errorf("cannot obtain SLHDSASigner key manager: %s", err)
 			}
@@ -520,7 +521,7 @@ func TestSignerKeyManagerPublicKeyDataWithInvalidInput(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			km, err := registry.GetKeyManager("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
+			km, err := keymanagerregistry.Lookup("type.googleapis.com/google.crypto.tink.SlhDsaPrivateKey")
 			if err != nil {
 				t.Errorf("cannot obtain SLHDSASigner key manager: %s", err)
 			}

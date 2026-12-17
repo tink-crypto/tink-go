@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -32,7 +32,7 @@ import (
 )
 
 func TestKeyManagerPrimitive(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain AESSIV key manager: %s", err)
 	}
@@ -75,7 +75,7 @@ func TestKeyManagerPrimitive(t *testing.T) {
 }
 
 func TestKeyManagerPrimitiveWithInvalidKeys(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AESSIV key manager: %s", err)
 	}
@@ -115,7 +115,7 @@ func TestKeyManagerPrimitiveWithInvalidKeys(t *testing.T) {
 }
 
 func TestKeyManagerNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain AESSIV key manager: %s", err)
 	}
@@ -137,7 +137,7 @@ func TestKeyManagerNewKey(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain AESSIV key manager: %s", err)
 	}
@@ -165,9 +165,9 @@ func TestKeyManagerNewKeyData(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyInvalid(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%q) err = %v, want nil", testutil.AESSIVTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.AESSIVTypeURL, err)
 	}
 	invalidKeySize, err := proto.Marshal(&aspb.AesSivKeyFormat{
 		KeySize: subtle.AESSIVKeySize - 1,
@@ -204,7 +204,7 @@ func TestKeyManagerNewKeyInvalid(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AESSIV key manager: %s", err)
 	}
@@ -217,7 +217,7 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESSIVTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESSIVTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AESSIV key manager: %s", err)
 	}

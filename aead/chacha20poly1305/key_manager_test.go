@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	aeadtestutil "github.com/tink-crypto/tink-go/v2/aead/internal/testutil"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -32,7 +33,7 @@ import (
 )
 
 func TestKeyManagerGetPrimitive(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ChaCha20Poly1305 key manager: %s", err)
 	}
@@ -69,7 +70,7 @@ func TestKeyManagerGetPrimitive(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidKeys(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ChaCha20Poly1305 key manager: %s", err)
 	}
@@ -86,7 +87,7 @@ func TestKeyManagerGetPrimitiveWithInvalidKeys(t *testing.T) {
 }
 
 func TestKeyManagerNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ChaCha20Poly1305 key manager: %s", err)
 	}
@@ -104,7 +105,7 @@ func TestKeyManagerNewKey(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ChaCha20Poly1305 key manager: %s", err)
 	}
@@ -146,7 +147,7 @@ func TestKeyManagerNewKeyData(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ChaCha20Poly1305 key manager: %s", err)
 	}
@@ -159,7 +160,7 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ChaCha20Poly1305TypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ChaCha20Poly1305 key manager: %s", err)
 	}

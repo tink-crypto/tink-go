@@ -42,11 +42,6 @@ func RegisterKeyManager(keyManager KeyManager) error {
 	return keymanagerregistry.Register(keyManager)
 }
 
-// GetKeyManager returns the key manager for the given typeURL if existed.
-func GetKeyManager(typeURL string) (KeyManager, error) {
-	return keymanagerregistry.Lookup(typeURL)
-}
-
 // NewKeyData generates a new KeyData for the given key template.
 func NewKeyData(template *tinkpb.KeyTemplate) (*tinkpb.KeyData, error) {
 	if template == nil {

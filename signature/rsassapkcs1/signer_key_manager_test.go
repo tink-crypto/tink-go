@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/signature/rsassapkcs1"
@@ -37,9 +38,9 @@ import (
 const privateKeyTypeURL = "type.googleapis.com/google.crypto.tink.RsaSsaPkcs1PrivateKey"
 
 func TestSignerKeyManagerDoesSupport(t *testing.T) {
-	skm, err := registry.GetKeyManager(privateKeyTypeURL)
+	skm, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if !skm.DoesSupport(privateKeyTypeURL) {
 		t.Errorf("DoesSupport(%q) = false, want true", privateKeyTypeURL)
@@ -50,9 +51,9 @@ func TestSignerKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestTypeURL(t *testing.T) {
-	skm, err := registry.GetKeyManager(privateKeyTypeURL)
+	skm, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	if skm.TypeURL() != privateKeyTypeURL {
 		t.Errorf("TypeURL() = %q, want %q", skm.TypeURL(), privateKeyTypeURL)
@@ -60,13 +61,13 @@ func TestTypeURL(t *testing.T) {
 }
 
 func TestSignerKeyManagerPublicKeyData(t *testing.T) {
-	skm, err := registry.GetKeyManager(privateKeyTypeURL)
+	skm, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
-	vkm, err := registry.GetKeyManager(publicKeyTypeURL)
+	vkm, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", publicKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", publicKeyTypeURL, err)
 	}
 	privKey, err := makeValidRSAPKCS1Key()
 	if err != nil {
@@ -92,9 +93,9 @@ func TestSignerKeyManagerPublicKeyData(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveSignVerify(t *testing.T) {
-	skm, err := registry.GetKeyManager(privateKeyTypeURL)
+	skm, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	// Test vector from https://github.com/tink-crypto/tink-java/tree/v1.15.0/src/main/java/com/google/crypto/tink/signature/internal/testing/RsaSsaPkcs1TestUtil.java#L35
 	modulus2048Base64 := "t6Q8PWSi1dkJj9hTP8hNYFlvadM7DflW9mWepOJhJ66w7nyoK1gPNqFMSQRy" +
@@ -157,9 +158,9 @@ func TestSignerKeyManagerPrimitiveSignVerify(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveWithInvalidInputFails(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	validPrivKey, err := makeValidRSAPKCS1Key()
 	if err != nil {
@@ -368,9 +369,9 @@ func TestSignerKeyManagerPrimitiveWithInvalidInputFails(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveWithNilOrEmptyKeyFails(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	for _, serializedKey := range [][]byte{nil, []byte{}} {
 		if _, err := km.Primitive(serializedKey); err == nil {
@@ -380,9 +381,9 @@ func TestSignerKeyManagerPrimitiveWithNilOrEmptyKeyFails(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveWithCorruptedKeyFails(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	corruptedPrivKey, err := makeValidRSAPKCS1Key()
 	if err != nil {
@@ -400,9 +401,9 @@ func TestSignerKeyManagerPrimitiveWithCorruptedKeyFails(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	validPrivKey, err := makeValidRSAPKCS1Key()
 	if err != nil {
@@ -449,9 +450,9 @@ func TestSignerKeyManagerPrimitiveNewKeyWithInvalidInputFails(t *testing.T) {
 		name   string
 		format *rsassapkcs1pb.RsaSsaPkcs1KeyFormat
 	}
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	for _, tc := range []testCase{
 		{
@@ -502,9 +503,9 @@ func TestSignerKeyManagerPrimitiveNewKeyWithInvalidInputFails(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	keyFormat := &rsassapkcs1pb.RsaSsaPkcs1KeyFormat{
 		ModulusSizeInBits: 2048,
@@ -533,9 +534,9 @@ func TestSignerKeyManagerPrimitiveNewKeyData(t *testing.T) {
 }
 
 func TestSignerKeyManagerPrimitiveNISTTestVectors(t *testing.T) {
-	km, err := registry.GetKeyManager(privateKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(privateKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", privateKeyTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", privateKeyTypeURL, err)
 	}
 	for _, tc := range nistPKCS1TestVectors {
 		t.Run(tc.name, func(t *testing.T) {

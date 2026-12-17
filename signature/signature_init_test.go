@@ -19,7 +19,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -35,12 +35,12 @@ import (
 
 func TestSignatureInit(t *testing.T) {
 	// Check that the ECDSA signer key manager is in the global registry.
-	if _, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL); err != nil {
+	if _, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL); err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}
 
 	// Check that the ECDSA verifier key manager is in the global registry.
-	if _, err := registry.GetKeyManager(testutil.ECDSAVerifierTypeURL); err != nil {
+	if _, err := keymanagerregistry.Lookup(testutil.ECDSAVerifierTypeURL); err != nil {
 		t.Errorf("unexpected error: %s", err)
 	}
 }

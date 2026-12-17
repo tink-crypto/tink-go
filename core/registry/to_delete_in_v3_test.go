@@ -145,3 +145,22 @@ func TestClearKMSClients(t *testing.T) {
 		t.Errorf("GetKMSClient(%q) after ClearKMSClients() err = nil, want error", uri2)
 	}
 }
+
+func TestGetKeyManagerReturnsRegisteredKeyManager(t *testing.T) {
+	registerFakeKeyManager(t)
+
+	got, err := GetKeyManager(fakeKeyManagerTypeURL)
+	if err != nil {
+		t.Fatalf("GetKeyManager(%q) err = %v, want nil", fakeKeyManagerTypeURL, err)
+	}
+	if _, ok := got.(*fakeKeyManager); !ok {
+		t.Errorf("GetKeyManager(%q) = %T, want *fakeKeyManager", fakeKeyManagerTypeURL, got)
+	}
+}
+
+func TestGetKeyManagerFailsWithUnregisteredTypeURL(t *testing.T) {
+	const typeURL = "type.googleapis.com/google.crypto.tink.RegistryUnregisteredTestKey"
+	if got, err := GetKeyManager(typeURL); err == nil {
+		t.Errorf("GetKeyManager(%q) = (%v, nil), want error", typeURL, got)
+	}
+}

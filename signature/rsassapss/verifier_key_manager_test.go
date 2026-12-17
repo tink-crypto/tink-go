@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
@@ -59,9 +59,9 @@ func makeValidRSAPSSKey() (*rsppb.RsaSsaPssPrivateKey, error) {
 }
 
 func TestVerifierKeyManagerNewKeyNotSupported(t *testing.T) {
-	vkm, err := registry.GetKeyManager(publicKeyTypeURL)
+	vkm, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", err, publicKeyTypeURL)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", err, publicKeyTypeURL)
 	}
 	keyFormat := &rsppb.RsaSsaPssKeyFormat{
 		Params: &rsppb.RsaSsaPssParams{
@@ -85,9 +85,9 @@ func TestVerifierKeyManagerNewKeyNotSupported(t *testing.T) {
 }
 
 func TestVerifierKeyManagerDoesSupport(t *testing.T) {
-	vkm, err := registry.GetKeyManager(publicKeyTypeURL)
+	vkm, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", err, publicKeyTypeURL)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", err, publicKeyTypeURL)
 	}
 	if !vkm.DoesSupport(publicKeyTypeURL) {
 		t.Errorf("DoesSupport(%q) = %v, want true", publicKeyTypeURL, vkm.DoesSupport(publicKeyTypeURL))
@@ -98,9 +98,9 @@ func TestVerifierKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestVerifierKeyManagerTypeURL(t *testing.T) {
-	vkm, err := registry.GetKeyManager(publicKeyTypeURL)
+	vkm, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", err, publicKeyTypeURL)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", err, publicKeyTypeURL)
 	}
 	if vkm.TypeURL() != publicKeyTypeURL {
 		t.Errorf("TypeURL() = %q, want %q", vkm.TypeURL(), publicKeyTypeURL)
@@ -250,9 +250,9 @@ func (t *nistRSAPSSTestVector) ProtoKey() (*rsppb.RsaSsaPssPublicKey, error) {
 }
 
 func TestVerifierKeyManagerPrimitive(t *testing.T) {
-	vkm, err := registry.GetKeyManager(publicKeyTypeURL)
+	vkm, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", err, publicKeyTypeURL)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", err, publicKeyTypeURL)
 	}
 	for _, tc := range nistRSAPSSTestVectors {
 		t.Run("nist test vector", func(t *testing.T) {
@@ -292,9 +292,9 @@ func TestVerifierKeyManagerPrimitiveFailsWithInvalidKey(t *testing.T) {
 		tag    string
 		pubKey *rsppb.RsaSsaPssPublicKey
 	}
-	vkm, err := registry.GetKeyManager(publicKeyTypeURL)
+	vkm, err := keymanagerregistry.Lookup(publicKeyTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", err, publicKeyTypeURL)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", err, publicKeyTypeURL)
 	}
 	privKey, err := makeValidRSAPSSKey()
 	if err != nil {

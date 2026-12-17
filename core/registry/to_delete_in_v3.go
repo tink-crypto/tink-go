@@ -23,6 +23,11 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
+// GetKeyManager returns the key manager for the given typeURL if existed.
+func GetKeyManager(typeURL string) (KeyManager, error) {
+	return keymanagerregistry.Lookup(typeURL)
+}
+
 // NewKey generates a new key for the given key template.
 //
 // Deprecated: use [NewKeyData] instead.

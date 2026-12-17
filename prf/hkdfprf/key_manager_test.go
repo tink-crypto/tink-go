@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	_ "github.com/tink-crypto/tink-go/v2/prf/hkdfprf" // To register the key manager.
 	"github.com/tink-crypto/tink-go/v2/prf"
 	"github.com/tink-crypto/tink-go/v2/prf/subtle"
@@ -33,9 +33,9 @@ import (
 )
 
 func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testKeys := genValidHKDFKeys()
 	for i := 0; i < len(testKeys); i++ {
@@ -54,9 +54,9 @@ func TestKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key
 	testKeys := genInvalidHKDFKeys()
@@ -79,9 +79,9 @@ func TestKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	serializedFormat, err := proto.Marshal(testutil.NewHKDFPRFKeyFormat(commonpb.HashType_SHA256, make([]byte, 0)))
 	if err != nil {
@@ -113,9 +113,9 @@ func TestKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testFormats := genValidHKDFKeyFormats()
 	for i := 0; i < len(testFormats); i++ {
@@ -134,9 +134,9 @@ func TestKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key formats
 	testFormats := genInvalidHKDFKeyFormats()
@@ -159,9 +159,9 @@ func TestKeyManagerNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	testFormats := genValidHKDFKeyFormats()
 	for i := 0; i < len(testFormats); i++ {
@@ -190,9 +190,9 @@ func TestKeyManagerNewKeyDataBasic(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	// invalid key formats
 	testFormats := genInvalidHKDFKeyFormats()
@@ -212,9 +212,9 @@ func TestKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	if !km.DoesSupport(testutil.HKDFPRFTypeURL) {
 		t.Errorf("km.DoesSupport() = false, want true for %q", testutil.HKDFPRFTypeURL)
@@ -225,9 +225,9 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.HKDFPRFTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.HKDFPRFTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager() err = %q, want nil", err)
+		t.Fatalf("keymanagerregistry.Lookup() err = %q, want nil", err)
 	}
 	if km.TypeURL() != testutil.HKDFPRFTypeURL {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), testutil.HKDFPRFTypeURL)

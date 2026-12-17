@@ -24,6 +24,7 @@ import (
 
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/tink"
 	tpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -35,9 +36,9 @@ const (
 )
 
 func TestKeyManagerGetPrimitive(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", typeURL, err)
 	}
 	key := &xaesgcmpb.XAesGcmKey{
 		Version:  0,
@@ -69,9 +70,9 @@ func TestKeyManagerGetPrimitive(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidKeys(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", typeURL, err)
 	}
 	for _, tc := range []struct {
 		name string
@@ -138,9 +139,9 @@ func TestKeyManagerGetPrimitiveWithInvalidKeys(t *testing.T) {
 }
 
 func TestKeyManagerNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", typeURL, err)
 	}
 	keyFormat := &xaesgcmpb.XAesGcmKeyFormat{
 		Version: 0,
@@ -163,9 +164,9 @@ func TestKeyManagerNewKey(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", typeURL, err)
 	}
 	keyFormat := &xaesgcmpb.XAesGcmKeyFormat{
 		Version: 0,
@@ -202,9 +203,9 @@ func TestKeyManagerNewKeyData(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", typeURL, err)
 	}
 	if !km.DoesSupport(typeURL) {
 		t.Errorf("XAESGCMKeyManager must support %s", typeURL)
@@ -215,9 +216,9 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", typeURL, err)
 	}
 	if kt := km.TypeURL(); kt != typeURL {
 		t.Errorf("km.TypeURL() = %s; want %s", kt, typeURL)

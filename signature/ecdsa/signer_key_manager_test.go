@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/signature/ecdsa"
 	"github.com/tink-crypto/tink-go/v2/signature/subtle"
@@ -39,9 +40,9 @@ type ecdsaParams struct {
 }
 
 func TestSignerKeyManagerGetPrimitiveBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	for _, tc := range primitiveTestVectors(t) {
 		if tc.publicKey.Parameters().(*ecdsa.Parameters).Variant() != ecdsa.VariantNoPrefix {
@@ -80,9 +81,9 @@ func TestSignerKeyManagerGetPrimitiveBasic(t *testing.T) {
 
 func TestSignerKeyManagerGetPrimitiveWithInvalidInput_InvalidParams(t *testing.T) {
 	testParams := genInvalidECDSAParams()
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	for i := 0; i < len(testParams); i++ {
 		serializedKey, err := proto.Marshal(testutil.NewRandomECDSAPrivateKey(testParams[i].hashType, testParams[i].curve))
@@ -108,9 +109,9 @@ func TestSignerKeyManagerGetPrimitiveWithInvalidInput_InvalidParams(t *testing.T
 }
 
 func TestSignerKeyManagerGetPrimitiveWithInvalidInput_InvalidVersion(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	key := testutil.NewRandomECDSAPrivateKey(commonpb.HashType_SHA256,
 		commonpb.EllipticCurveType_NIST_P256)
@@ -125,9 +126,9 @@ func TestSignerKeyManagerGetPrimitiveWithInvalidInput_InvalidVersion(t *testing.
 }
 
 func TestSignerKeyManagerGetPrimitiveWithInvalidInput_NilInputAndParams(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	// Nil or empty input.
 	if _, err := keyManager.Primitive(nil); err == nil {
@@ -151,7 +152,7 @@ func TestSignerKeyManagerGetPrimitiveWithInvalidInput_NilInputAndParams(t *testi
 
 func TestSignerKeyManagerNewKeyBasic(t *testing.T) {
 	testParams := genValidECDSAParams()
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ECDSA signer key manager: %s", err)
 	}
@@ -172,9 +173,9 @@ func TestSignerKeyManagerNewKeyBasic(t *testing.T) {
 }
 
 func TestSignerKeyManagerNewKeyWithInvalidInput_HashAndCurveType(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	testParams := genInvalidECDSAParams()
 	for i := 0; i < len(testParams); i++ {
@@ -190,9 +191,9 @@ func TestSignerKeyManagerNewKeyWithInvalidInput_HashAndCurveType(t *testing.T) {
 	}
 }
 func TestSignerKeyManagerNewKeyWithInvalidInput_InvalidEncoding(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	// invalid encoding
 	testParams := genValidECDSAParams()
@@ -210,9 +211,9 @@ func TestSignerKeyManagerNewKeyWithInvalidInput_InvalidEncoding(t *testing.T) {
 }
 
 func TestSignerKeyManagerNewKeyWithInvalidInput_NilInputOrParameters(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	// Nil or empty input.
 	if _, err := keyManager.NewKey(nil); err == nil {
@@ -233,9 +234,9 @@ func TestSignerKeyManagerNewKeyWithInvalidInput_NilInputOrParameters(t *testing.
 }
 
 func TestSignerKeyManagerPrivateKeyManagerGetPublicKeyErrors(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ECDSASignerTypeURL, err)
 	}
 	testCases := []struct {
 		name string
@@ -272,7 +273,7 @@ func TestSignerKeyManagerPrivateKeyManagerGetPublicKeyErrors(t *testing.T) {
 }
 
 func TestSignerKeyManagerNewKeyMultipleTimes(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ECDSA signer key manager: %s", err)
 	}
@@ -312,7 +313,7 @@ func TestSignerKeyManagerNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestSignerKeyManagerNewKeyDataBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ECDSA signer key manager: %s", err)
 	}
@@ -346,7 +347,7 @@ func TestSignerKeyManagerNewKeyDataBasic(t *testing.T) {
 }
 
 func TestSignerKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ECDSA signer key manager: %s", err)
 	}
@@ -371,7 +372,7 @@ func TestSignerKeyManagerNewKeyDataWithInvalidInput(t *testing.T) {
 
 func TestPublicKeyDataBasic(t *testing.T) {
 	testParams := genValidECDSAParams()
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ECDSA signer key manager: %s", err)
 	}
@@ -404,7 +405,7 @@ func TestPublicKeyDataBasic(t *testing.T) {
 }
 
 func TestPublicKeyDataWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.ECDSASignerTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.ECDSASignerTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain ECDSA signer key manager: %s", err)
 	}

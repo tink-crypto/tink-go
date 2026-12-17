@@ -19,7 +19,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	jwtmacpb "github.com/tink-crypto/tink-go/v2/proto/jwt_hmac_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -43,9 +43,9 @@ func generateKeyFormat(keySize uint32, algorithm jwtmacpb.JwtHmacAlgorithm) *jwt
 }
 
 func TestDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%q) error = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%q) error = %v, want nil", typeURL, err)
 	}
 	if !km.DoesSupport(typeURL) {
 		t.Errorf("km.DoesSupport(%q) = false, want true", typeURL)
@@ -53,9 +53,9 @@ func TestDoesSupport(t *testing.T) {
 }
 
 func TestTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%q) error = %v, want nil", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%q) error = %v, want nil", typeURL, err)
 	}
 	if km.TypeURL() != typeURL {
 		t.Errorf("km.TypeURL() = %q, want %q", km.TypeURL(), typeURL)
@@ -92,9 +92,9 @@ var invalidKeyFormatTestCases = []jwtKeyManagerTestCase{
 func TestNewKeyInvalidFormatFails(t *testing.T) {
 	for _, tc := range invalidKeyFormatTestCases {
 		t.Run(tc.tag, func(t *testing.T) {
-			km, err := registry.GetKeyManager(typeURL)
+			km, err := keymanagerregistry.Lookup(typeURL)
 			if err != nil {
-				t.Errorf("registry.GetKeyManager(%q): %v", typeURL, err)
+				t.Errorf("keymanagerregistry.Lookup(%q): %v", typeURL, err)
 			}
 			serializedKeyFormat, err := proto.Marshal(tc.keyFormat)
 			if err != nil {
@@ -110,9 +110,9 @@ func TestNewKeyInvalidFormatFails(t *testing.T) {
 func TestNewDataInvalidFormatFails(t *testing.T) {
 	for _, tc := range invalidKeyFormatTestCases {
 		t.Run(tc.tag, func(t *testing.T) {
-			km, err := registry.GetKeyManager(typeURL)
+			km, err := keymanagerregistry.Lookup(typeURL)
 			if err != nil {
-				t.Errorf("registry.GetKeyManager(%q): %v", typeURL, err)
+				t.Errorf("keymanagerregistry.Lookup(%q): %v", typeURL, err)
 			}
 			serializedKeyFormat, err := proto.Marshal(tc.keyFormat)
 			if err != nil {
@@ -143,9 +143,9 @@ var validKeyFormatTestCases = []jwtKeyManagerTestCase{
 func TestNewKey(t *testing.T) {
 	for _, tc := range validKeyFormatTestCases {
 		t.Run(tc.tag, func(t *testing.T) {
-			km, err := registry.GetKeyManager(typeURL)
+			km, err := keymanagerregistry.Lookup(typeURL)
 			if err != nil {
-				t.Errorf("registry.GetKeyManager(%q): %v", typeURL, err)
+				t.Errorf("keymanagerregistry.Lookup(%q): %v", typeURL, err)
 			}
 			serializedKeyFormat, err := proto.Marshal(tc.keyFormat)
 			if err != nil {
@@ -172,9 +172,9 @@ func TestNewKey(t *testing.T) {
 func TestNewKeyData(t *testing.T) {
 	for _, tc := range validKeyFormatTestCases {
 		t.Run(tc.tag, func(t *testing.T) {
-			km, err := registry.GetKeyManager(typeURL)
+			km, err := keymanagerregistry.Lookup(typeURL)
 			if err != nil {
-				t.Errorf("registry.GetKeyManager(%q): %v", typeURL, err)
+				t.Errorf("keymanagerregistry.Lookup(%q): %v", typeURL, err)
 			}
 			serializedKeyFormat, err := proto.Marshal(tc.keyFormat)
 			if err != nil {
@@ -204,9 +204,9 @@ func generateKey(keySize, version uint32, algorithm jwtmacpb.JwtHmacAlgorithm, k
 }
 
 func TestKeyManagerPrimitiveAlwaysFails(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q): %v", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q): %v", typeURL, err)
 	}
 	serializedKey, err := proto.Marshal(generateKey(32, 0, jwtmacpb.JwtHmacAlgorithm_HS256, nil))
 	if err != nil {
@@ -218,9 +218,9 @@ func TestKeyManagerPrimitiveAlwaysFails(t *testing.T) {
 }
 
 func TestGeneratesDifferentKeys(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%q): %v", typeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%q): %v", typeURL, err)
 	}
 	serializedKeyFormat, err := proto.Marshal(generateKeyFormat(32, jwtmacpb.JwtHmacAlgorithm_HS256))
 	if err != nil {

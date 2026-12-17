@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/prf"
 	aesgcmpb "github.com/tink-crypto/tink-go/v2/proto/aes_gcm_go_proto"
 	prfderpb "github.com/tink-crypto/tink-go/v2/proto/prf_based_deriver_go_proto"
@@ -34,9 +35,9 @@ import (
 const typeURL = "type.googleapis.com/google.crypto.tink.PrfBasedDeriverKey"
 
 func TestKeyManagerPrimitive_Unimplemented(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 	if _, err := km.Primitive(nil); err == nil {
 		t.Error("km.Primitive() err = nil, want non-nil")
@@ -53,9 +54,9 @@ func TestKeyManagerPrimitive_Unimplemented(t *testing.T) {
 }
 
 func TestKeyManagerNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 	prfs := []struct {
 		name     string
@@ -129,9 +130,9 @@ func TestKeyManagerNewKey(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 	prfs := []struct {
 		name     string
@@ -211,9 +212,9 @@ func TestKeyManagerNewKeyData(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyAndNewKeyDataRejectsIncorrectKeyFormats(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 	missingParamsKeyFormat := &prfderpb.PrfBasedDeriverKeyFormat{
 		PrfKeyTemplate: prf.HKDFSHA256PRFKeyTemplate(),
@@ -259,9 +260,9 @@ func TestKeyManagerNewKeyAndNewKeyDataRejectsIncorrectKeyFormats(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyAndNewKeyDataRejectsInvalidKeyFormats(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 
 	validKeyFormat := &prfderpb.PrfBasedDeriverKeyFormat{
@@ -316,9 +317,9 @@ func TestKeyManagerNewKeyAndNewKeyDataRejectsInvalidKeyFormats(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 	if !km.DoesSupport(typeURL) {
 		t.Errorf("DoesSupport(%q) = false, want true", typeURL)
@@ -329,9 +330,9 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(typeURL)
+	km, err := keymanagerregistry.Lookup(typeURL)
 	if err != nil {
-		t.Fatalf("GetKeyManager(%q) err = %v, want nil", typeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", typeURL, err)
 	}
 	if km.TypeURL() != typeURL {
 		t.Errorf("TypeURL() = %q, want %q", km.TypeURL(), typeURL)

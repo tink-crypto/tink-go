@@ -22,6 +22,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	_ "github.com/tink-crypto/tink-go/v2/streamingaead/aesctrhmac"
 	"github.com/tink-crypto/tink-go/v2/streamingaead/subtle"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
@@ -33,7 +34,7 @@ import (
 )
 
 func TestGetPrimitiveBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -54,7 +55,7 @@ func TestGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestGetPrimitiveWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Fatalf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -129,7 +130,7 @@ func TestGetPrimitiveWithInvalidInput(t *testing.T) {
 }
 
 func TestNewKeyMultipleTimes(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -164,7 +165,7 @@ func TestNewKeyMultipleTimes(t *testing.T) {
 }
 
 func TestNewKeyBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -186,7 +187,7 @@ func TestNewKeyBasic(t *testing.T) {
 }
 
 func TestNewKeyWithInvalidInput(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -222,7 +223,7 @@ func TestNewKeyWithInvalidInput(t *testing.T) {
 }
 
 func TestNewKeyDataBasic(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -261,7 +262,7 @@ func TestNewKeyDataBasic(t *testing.T) {
 }
 
 func TestNewKeyDataWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -286,7 +287,7 @@ func TestNewKeyDataWithInvalidInput(t *testing.T) {
 }
 
 func TestDoesSupport(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}
@@ -299,7 +300,7 @@ func TestDoesSupport(t *testing.T) {
 }
 
 func TestTypeURL(t *testing.T) {
-	keyManager, err := registry.GetKeyManager(testutil.AESCTRHMACTypeURL)
+	keyManager, err := keymanagerregistry.Lookup(testutil.AESCTRHMACTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain AES-CTR-HMAC key manager: %s", err)
 	}

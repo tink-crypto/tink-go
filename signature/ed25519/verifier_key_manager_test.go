@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	tinked25519 "github.com/tink-crypto/tink-go/v2/signature/ed25519"
 	"github.com/tink-crypto/tink-go/v2/testutil"
@@ -27,9 +27,9 @@ import (
 )
 
 func TestVerifierKeyManagerGetPrimitiveBasic(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ED25519VerifierTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519VerifierTypeURL)
 	if err != nil {
-		t.Fatalf("registry.GetKeyManager(%q) err = %v, want nil", testutil.ED25519VerifierTypeURL, err)
+		t.Fatalf("keymanagerregistry.Lookup(%q) err = %v, want nil", testutil.ED25519VerifierTypeURL, err)
 	}
 	// Taken from https://datatracker.ietf.org/doc/html/rfc8032#section-7.1 - TEST 3.
 	message := []byte{0xaf, 0x82}
@@ -66,7 +66,7 @@ func TestVerifierKeyManagerGetPrimitiveBasic(t *testing.T) {
 }
 
 func TestVerifierKeyManagerGetPrimitiveWithInvalidInput(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.ED25519VerifierTypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.ED25519VerifierTypeURL)
 	if err != nil {
 		t.Errorf("cannot obtain ED25519Verifier key manager: %s", err)
 	}

@@ -19,6 +19,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/keytest"
 	"github.com/tink-crypto/tink-go/v2/testing/fakekms"
 	"github.com/tink-crypto/tink-go/v2/testutil"
@@ -57,13 +58,13 @@ func mustMarshalLegacyKey(t *testing.T) []byte {
 
 func TestRegisterKeyManager(t *testing.T) {
 	// get the test-only legacy key manager
-	_, err := registry.GetKeyManager(keytest.LegacyKeyTypeURL)
+	_, err := keymanagerregistry.Lookup(keytest.LegacyKeyTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%q) err = %s, want nil", keytest.LegacyKeyTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%q) err = %s, want nil", keytest.LegacyKeyTypeURL, err)
 	}
 	// some random typeurl
-	if _, err = registry.GetKeyManager("some url"); err == nil {
-		t.Errorf("registry.GetKeyManager(\"some url\") succeeded, want error")
+	if _, err = keymanagerregistry.Lookup("some url"); err == nil {
+		t.Errorf("keymanagerregistry.Lookup(\"some url\") succeeded, want error")
 	}
 }
 
@@ -76,9 +77,9 @@ func TestRegisterKeyManagerWithCollision(t *testing.T) {
 		t.Errorf("registry.RegisterKeyManager(dummyKeyManager) succeeded, want error")
 	}
 
-	km, err := registry.GetKeyManager(keytest.LegacyKeyTypeURL)
+	km, err := keymanagerregistry.Lookup(keytest.LegacyKeyTypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%q) err = %s, want nil", keytest.LegacyKeyTypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%q) err = %s, want nil", keytest.LegacyKeyTypeURL, err)
 	}
 	// This should fail because overwriting is disallowed, even with the same key manager.
 	err = registry.RegisterKeyManager(km)

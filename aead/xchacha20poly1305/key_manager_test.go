@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	aeadtestutil "github.com/tink-crypto/tink-go/v2/aead/internal/testutil"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -32,9 +33,9 @@ import (
 )
 
 func TestKeyManagerGetPrimitive(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
 	}
 	m, err := km.NewKey(nil)
 	if err != nil {
@@ -69,9 +70,9 @@ func TestKeyManagerGetPrimitive(t *testing.T) {
 }
 
 func TestKeyManagerGetPrimitiveWithInvalidKeys(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
 	}
 	invalidKeys := []*xpb.XChaCha20Poly1305Key{
 		// Bad key size.
@@ -105,9 +106,9 @@ func TestKeyManagerGetPrimitiveWithInvalidKeys(t *testing.T) {
 }
 
 func TestKeyManagerNewKey(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
 	}
 	m, err := km.NewKey(nil)
 	if err != nil {
@@ -123,9 +124,9 @@ func TestKeyManagerNewKey(t *testing.T) {
 }
 
 func TestKeyManagerNewKeyData(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
 	}
 	kd, err := km.NewKeyData(nil)
 	if err != nil {
@@ -165,9 +166,9 @@ func TestKeyManagerNewKeyData(t *testing.T) {
 }
 
 func TestKeyManagerDoesSupport(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
 	}
 	if !km.DoesSupport(testutil.XChaCha20Poly1305TypeURL) {
 		t.Errorf("XChaCha20Poly1305KeyManager must support %s", testutil.XChaCha20Poly1305TypeURL)
@@ -178,9 +179,9 @@ func TestKeyManagerDoesSupport(t *testing.T) {
 }
 
 func TestKeyManagerTypeURL(t *testing.T) {
-	km, err := registry.GetKeyManager(testutil.XChaCha20Poly1305TypeURL)
+	km, err := keymanagerregistry.Lookup(testutil.XChaCha20Poly1305TypeURL)
 	if err != nil {
-		t.Errorf("registry.GetKeyManager(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
+		t.Errorf("keymanagerregistry.Lookup(%s) err = %v, want nil", testutil.XChaCha20Poly1305TypeURL, err)
 	}
 	if kt := km.TypeURL(); kt != testutil.XChaCha20Poly1305TypeURL {
 		t.Errorf("km.TypeURL() = %s; want %s", kt, testutil.XChaCha20Poly1305TypeURL)
