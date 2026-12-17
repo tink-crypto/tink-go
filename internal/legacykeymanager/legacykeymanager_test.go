@@ -22,8 +22,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
@@ -62,7 +62,7 @@ func (p *fakeParameters) KeyType() string                 { return p.keyTypeURL 
 func TestDoesSupport(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
-		km      registry.KeyManager
+		km      keymanagerregistry.KeyManager
 		typeURL string
 		want    bool
 	}{
@@ -102,7 +102,7 @@ func TestDoesSupport(t *testing.T) {
 func TestTypeURL(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 		want string
 	}{
 		{
@@ -127,7 +127,7 @@ func TestTypeURL(t *testing.T) {
 func TestPrimitive_Success(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
-		km            registry.KeyManager
+		km            keymanagerregistry.KeyManager
 		wantPrimitive any
 	}{
 		{
@@ -207,7 +207,7 @@ func TestPrimitive_FailsIfPrimitiveConstructorFails(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",
@@ -261,7 +261,7 @@ func TestNewKeyAndNewKeyData_Success(t *testing.T) {
 
 	for _, tc := range []struct {
 		name            string
-		km              registry.KeyManager
+		km              keymanagerregistry.KeyManager
 		keyMaterialType tinkpb.KeyData_KeyMaterialType
 		wantKey         proto.Message
 	}{
@@ -322,7 +322,7 @@ func TestNewKeyAndNewKeyData_FailsIfNoParametersParserRegistered(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",
@@ -383,7 +383,7 @@ func TestNewKeyAndNewKeyData_FailsIfParametersParserFails(t *testing.T) {
 
 	for _, tc := range []struct {
 		name         string
-		km           registry.KeyManager
+		km           keymanagerregistry.KeyManager
 		keyMashaller func([]byte) (proto.Message, error)
 	}{
 		{
@@ -435,7 +435,7 @@ func TestNewKeyAndNewKeyData_FailsIfNoKeyCreatorRegistered(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",
@@ -493,7 +493,7 @@ func TestNewKeyAndNewKeyData_FailsIfKeyCreatorFails(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",
@@ -545,7 +545,7 @@ func TestNewKeyAndNewKeyData_FailsIfNoKeySerializerRegistered(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",
@@ -602,7 +602,7 @@ func TestNewKeyAndNewKeyData_FailsIfKeySerializerFails(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",
@@ -663,7 +663,7 @@ func TestNewKey_FailsIfKeyMashallerFails(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		km   registry.KeyManager
+		km   keymanagerregistry.KeyManager
 	}{
 		{
 			name: "KeyManager",

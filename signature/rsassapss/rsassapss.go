@@ -19,10 +19,10 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
@@ -32,7 +32,7 @@ import (
 )
 
 func init() {
-	if err := registry.RegisterKeyManager(legacykeymanager.NewPrivateKeyManager(signerTypeURL, signerConstructor, tinkpb.KeyData_ASYMMETRIC_PRIVATE, func(b []byte) (proto.Message, error) {
+	if err := keymanagerregistry.Register(legacykeymanager.NewPrivateKeyManager(signerTypeURL, signerConstructor, tinkpb.KeyData_ASYMMETRIC_PRIVATE, func(b []byte) (proto.Message, error) {
 		protoKey := &rsassapsspb.RsaSsaPssPrivateKey{}
 		if err := proto.Unmarshal(b, protoKey); err != nil {
 			return nil, err
@@ -41,7 +41,7 @@ func init() {
 	})); err != nil {
 		panic(fmt.Sprintf("rsassapss.init() failed: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.New(verifierTypeURL, verifierConstructor, tinkpb.KeyData_ASYMMETRIC_PUBLIC, func(b []byte) (proto.Message, error) {
+	if err := keymanagerregistry.Register(legacykeymanager.New(verifierTypeURL, verifierConstructor, tinkpb.KeyData_ASYMMETRIC_PUBLIC, func(b []byte) (proto.Message, error) {
 		protoKey := &rsassapsspb.RsaSsaPssPublicKey{}
 		if err := proto.Unmarshal(b, protoKey); err != nil {
 			return nil, err

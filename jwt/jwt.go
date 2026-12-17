@@ -42,7 +42,7 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtecdsa"             // Also registers jwtecdsa keys and proto serialization.
@@ -178,34 +178,34 @@ func unmarshalJWTRSASSAPSSPublicKey(serializedKey []byte) (proto.Message, error)
 }
 
 func init() {
-	if err := registry.RegisterKeyManager(legacykeymanager.New(jwtHMACTypeURL, jwtHMACPrimitive, tinkpb.KeyData_SYMMETRIC, unmarshalJWTHMACKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.New(jwtHMACTypeURL, jwtHMACPrimitive, tinkpb.KeyData_SYMMETRIC, unmarshalJWTHMACKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT HMAC key manager: %v", err))
 	}
 
-	if err := registry.RegisterKeyManager(legacykeymanager.NewPrivateKeyManager(jwtECDSASignerTypeURL, jwtECDSASignerPrimitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTECDSAPrivateKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.NewPrivateKeyManager(jwtECDSASignerTypeURL, jwtECDSASignerPrimitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTECDSAPrivateKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT ECDSA signer key manager: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.NewPrivateKeyManager(jwtJWTRSASSAPKCS1SignerTypeURL, jwtRSASSAPKCS1Primitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTRSASSAPKCS1PrivateKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.NewPrivateKeyManager(jwtJWTRSASSAPKCS1SignerTypeURL, jwtRSASSAPKCS1Primitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTRSASSAPKCS1PrivateKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PKCS1 signer key manager: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.NewPrivateKeyManager(jwtJWTRSASSAPSSSignerTypeURL, jwtRSASSAPSSPrimitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTRSASSAPSSPrivateKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.NewPrivateKeyManager(jwtJWTRSASSAPSSSignerTypeURL, jwtRSASSAPSSPrimitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTRSASSAPSSPrivateKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PSS signer key manager: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.NewPrivateKeyManager(jwtMLDSASignerTypeURL, jwtMLDSAPrimitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTMLDSAPrivateKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.NewPrivateKeyManager(jwtMLDSASignerTypeURL, jwtMLDSAPrimitive, tinkpb.KeyData_ASYMMETRIC_PRIVATE, unmarshalJWTMLDSAPrivateKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT ML-DSA signer key manager: %v", err))
 	}
 
 	// Verifier key managers.
-	if err := registry.RegisterKeyManager(legacykeymanager.New(jwtECDSAVerifierTypeURL, jwtECDSASignerPrimitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTECDSAPublicKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.New(jwtECDSAVerifierTypeURL, jwtECDSASignerPrimitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTECDSAPublicKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT ECDSA verifier key manager: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.New(jwtJWTRSASSAPKCS1VerifierTypeURL, jwtRSASSAPKCS1Primitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTRSASSAPKCS1PublicKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.New(jwtJWTRSASSAPKCS1VerifierTypeURL, jwtRSASSAPKCS1Primitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTRSASSAPKCS1PublicKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PKCS1 verifier key manager: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.New(jwtJWTRSASSAPSSVerifierTypeURL, jwtRSASSAPSSPrimitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTRSASSAPSSPublicKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.New(jwtJWTRSASSAPSSVerifierTypeURL, jwtRSASSAPSSPrimitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTRSASSAPSSPublicKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT RSA SSA PSS verifier key manager: %v", err))
 	}
-	if err := registry.RegisterKeyManager(legacykeymanager.New(jwtMLDSAVerifierTypeURL, jwtMLDSAPrimitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTMLDSAPublicKey)); err != nil {
+	if err := keymanagerregistry.Register(legacykeymanager.New(jwtMLDSAVerifierTypeURL, jwtMLDSAPrimitive, tinkpb.KeyData_ASYMMETRIC_PUBLIC, unmarshalJWTMLDSAPublicKey)); err != nil {
 		panic(fmt.Sprintf("jwt.init() failed registering JWT ML-DSA verifier key manager: %v", err))
 	}
 

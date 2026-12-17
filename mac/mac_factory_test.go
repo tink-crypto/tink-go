@@ -25,11 +25,11 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/testing/stubkeymanager"
@@ -417,8 +417,8 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsComputeFailureIsLogged(t *test
 			Value:   []byte("some_data"),
 		},
 	}
-	if err := registry.RegisterKeyManager(km); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(km); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 	kh, err := keyset.NewHandle(template)
 	if err != nil {
@@ -801,7 +801,7 @@ func (s *stubLegacyMAC) VerifyMAC(mac, data []byte) error {
 
 type stubKeyManager struct{}
 
-var _ registry.KeyManager = (*stubKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*stubKeyManager)(nil)
 
 func (km *stubKeyManager) NewKey(_ []byte) (proto.Message, error) {
 	return nil, fmt.Errorf("not implemented")
@@ -824,8 +824,8 @@ func TestPrimitiveFactoryFallsBackToKeyManager(t *testing.T) {
 		t.Fatalf("protoserialization.RegisterKeySerializer() err = %v, want nil", err)
 	}
 
-	if err := registry.RegisterKeyManager(&stubKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(&stubKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 
 	data := []byte("data")

@@ -19,7 +19,7 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/testutil"
 	testonlypb "github.com/tink-crypto/tink-go/v2/proto/test_only_key_go_proto"
@@ -36,10 +36,10 @@ const LegacyKeyTypeURL = "type.googleapis.com/google.crypto.tink.TestOnlyLegacyK
 
 const legacyKeyVersion = 0
 
-// legacyKeyManager is a [registry.KeyManager] for test-only legacy keys.
+// legacyKeyManager is a [keymanagerregistry.KeyManager] for test-only legacy keys.
 type legacyKeyManager struct{}
 
-var _ registry.KeyManager = (*legacyKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*legacyKeyManager)(nil)
 
 // Primitive creates a [testutil.DummyAEAD] for the given serialized
 // TestOnlyLegacyKey proto.

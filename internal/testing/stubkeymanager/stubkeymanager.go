@@ -18,6 +18,7 @@ package stubkeymanager
 import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
@@ -29,7 +30,7 @@ type StubKeyManager struct {
 	KeyData *tinkpb.KeyData
 }
 
-var _ (registry.KeyManager) = (*StubKeyManager)(nil)
+var _ (keymanagerregistry.KeyManager) = (*StubKeyManager)(nil)
 
 // Primitive returns the stub primitive.
 func (km *StubKeyManager) Primitive(serializedKey []byte) (any, error) {

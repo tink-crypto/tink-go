@@ -18,10 +18,10 @@ package keytest
 import (
 	"fmt"
 
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/tink"
@@ -73,7 +73,7 @@ func init() {
 	if err := protoserialization.RegisterParametersParser(privateKeyTypeURL, &asymmetricParametersParser{}); err != nil {
 		panic(fmt.Sprintf("keytest.init() failed: %v", err))
 	}
-	if err := registry.RegisterKeyManager(&legacyKeyManager{}); err != nil {
+	if err := keymanagerregistry.Register(&legacyKeyManager{}); err != nil {
 		panic(fmt.Sprintf("keytest.init() failed: %v", err))
 	}
 }

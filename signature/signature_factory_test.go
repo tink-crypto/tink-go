@@ -23,11 +23,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/testing/stubkeymanager"
@@ -356,8 +356,8 @@ func TestPrimitiveFactoryMonitoringWithAnnotationsSignFailureIsLogged(t *testing
 			},
 		},
 	}
-	if err := registry.RegisterKeyManager(km); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(km); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 	template := &tinkpb.KeyTemplate{
 		TypeUrl:          typeURL,
@@ -726,7 +726,7 @@ func (s *stubLegacySigner) Sign(data []byte) ([]byte, error) {
 
 type stubPrivateKeyManager struct{}
 
-var _ registry.KeyManager = (*stubPrivateKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*stubPrivateKeyManager)(nil)
 
 func (km *stubPrivateKeyManager) NewKey(_ []byte) (proto.Message, error) {
 	return nil, fmt.Errorf("not implemented")
@@ -751,7 +751,7 @@ func (s *stubLegacyVerifier) Verify(sig, data []byte) error {
 
 type stubPublicKeyManager struct{}
 
-var _ registry.KeyManager = (*stubPublicKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*stubPublicKeyManager)(nil)
 
 func (km *stubPublicKeyManager) NewKey(_ []byte) (proto.Message, error) {
 	return nil, fmt.Errorf("not implemented")
@@ -782,11 +782,11 @@ func TestPrimitiveFactoryUsesLegacyPrimitive(t *testing.T) {
 		t.Fatalf("protoserialization.RegisterKeySerializer() err = %v, want nil", err)
 	}
 
-	if err := registry.RegisterKeyManager(&stubPrivateKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(&stubPrivateKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
-	if err := registry.RegisterKeyManager(&stubPublicKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(&stubPublicKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 
 	data := []byte("data")

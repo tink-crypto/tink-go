@@ -23,7 +23,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/daead"
 	"github.com/tink-crypto/tink-go/v2/daead/subtle"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
@@ -45,10 +44,10 @@ const (
 	customAESSIVCiphertextHex = "5865208eab9163db85cab9f96d846234a2626aae22f5c17c9aad4b501f4416e4"
 )
 
-// customKeyManager is a custom implementation of [registry.KeyManager] for AES-SIV.
+// customKeyManager is a custom implementation of [keymanagerregistry.KeyManager] for AES-SIV.
 type customKeyManager struct{}
 
-var _ registry.KeyManager = (*customKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*customKeyManager)(nil)
 
 func (km *customKeyManager) Primitive(serializedKey []byte) (any, error) {
 	key := new(aessivpb.AesSivKey)
@@ -380,8 +379,8 @@ func TestCustomKeyManagerSerializeAndParseKeysetWorks(t *testing.T) {
 
 func mustRegisterCustomKeyManager(t *testing.T) {
 	t.Helper()
-	if err := registry.RegisterKeyManager(&customKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() failed: %v", err)
+	if err := keymanagerregistry.Register(&customKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() failed: %v", err)
 	}
 	t.Cleanup(func() {
 		keymanagerregistry.Unregister(customTypeURL)

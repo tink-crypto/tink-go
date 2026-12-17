@@ -13,7 +13,7 @@
 // limitations under the License.
 
 // Package legacykeymanager provides a legacy implementation of the
-// [registry.KeyManager] interface.
+// [keymanagerregistry.KeyManager] interface.
 package legacykeymanager
 
 import (
@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/key"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -29,7 +30,7 @@ import (
 
 type primitiveConstructor func(key key.Key) (any, error)
 
-// KeyManager implements the [registry.KeyManager] interface.
+// KeyManager implements the [keymanagerregistry.KeyManager] interface.
 type KeyManager struct {
 	typeURL              string
 	protoKeyUnmashaller  func([]byte) (proto.Message, error)
@@ -37,7 +38,7 @@ type KeyManager struct {
 	primitiveConstructor primitiveConstructor
 }
 
-var _ registry.KeyManager = (*KeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*KeyManager)(nil)
 
 // New creates a new [LegacyKeyManager].
 //
@@ -73,7 +74,7 @@ func (m *KeyManager) Primitive(serializedKey []byte) (any, error) {
 // Deprecated: Tink always used [NewKeyData] to create new keys. This is
 // implemented only to support:
 // - the deprecated function [registry.NewKey]
-// - direct usage of the [registry.KeyManager] via [registry.GetKeyManager]
+// - direct usage of the [keymanagerregistry.KeyManager] via [registry.GetKeyManager]
 func (m *KeyManager) NewKey(serializedKeyFormat []byte) (proto.Message, error) {
 	keyData, err := m.NewKeyData(serializedKeyFormat)
 	if err != nil {
@@ -82,10 +83,10 @@ func (m *KeyManager) NewKey(serializedKeyFormat []byte) (proto.Message, error) {
 	return m.protoKeyUnmashaller(keyData.GetValue())
 }
 
-// DoesSupport implements the [registry.KeyManager] interface.
+// DoesSupport implements the [keymanagerregistry.KeyManager] interface.
 func (m *KeyManager) DoesSupport(typeURL string) bool { return m.typeURL == typeURL }
 
-// TypeURL implements the [registry.KeyManager] interface.
+// TypeURL implements the [keymanagerregistry.KeyManager] interface.
 func (m *KeyManager) TypeURL() string { return m.typeURL }
 
 // NewKeyData generates a new KeyData according to specification in serializedkeyFormat.

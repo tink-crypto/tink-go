@@ -19,10 +19,10 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/legacykeymanager"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
@@ -31,7 +31,7 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
-func newKeyManager() registry.KeyManager {
+func newKeyManager() keymanagerregistry.KeyManager {
 	return legacykeymanager.New(typeURL, primitiveConstructor, tinkpb.KeyData_SYMMETRIC, func(b []byte) (proto.Message, error) {
 		protoKey := &hmpb.HmacKey{}
 		if err := proto.Unmarshal(b, protoKey); err != nil {
@@ -94,7 +94,7 @@ func init() {
 		panic(fmt.Sprintf("hmac.init() failed: %v", err))
 	}
 
-	if err := registry.RegisterKeyManager(newKeyManager()); err != nil {
+	if err := keymanagerregistry.Register(newKeyManager()); err != nil {
 		panic(fmt.Sprintf("hmac.init() failed: %v", err))
 	}
 }

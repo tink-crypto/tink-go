@@ -19,8 +19,8 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/proto"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	prfderpb "github.com/tink-crypto/tink-go/v2/proto/prf_based_deriver_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -28,7 +28,7 @@ import (
 
 type keyManager struct{}
 
-var _ registry.KeyManager = (*keyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*keyManager)(nil)
 
 func (km *keyManager) Primitive(serializedKey []byte) (any, error) {
 	return nil, errors.New("prf_based_deriver_key_manager: not implemented; users should obtain a keyset.Handle and the primitive with keyderivation.New")

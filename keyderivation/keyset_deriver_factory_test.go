@@ -23,7 +23,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/aead"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
@@ -204,7 +203,7 @@ func (s *derivedKeyParser) ParseKey(serialization *protoserialization.KeySeriali
 
 type stubKeyDeriverKeyManager struct{}
 
-var _ registry.KeyManager = (*stubKeyDeriverKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*stubKeyDeriverKeyManager)(nil)
 
 func (km *stubKeyDeriverKeyManager) NewKey(_ []byte) (proto.Message, error) {
 	return nil, fmt.Errorf("not implemented")
@@ -270,8 +269,8 @@ func TestPrimitiveFactory_UsesRawPrimitives(t *testing.T) {
 		t.Fatalf("protoserialization.RegisterKeySerializer() err = %v, want nil", err)
 	}
 	// Register the key manager.
-	if err := registry.RegisterKeyManager(&stubKeyDeriverKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(&stubKeyDeriverKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 
 	for _, tc := range []struct {

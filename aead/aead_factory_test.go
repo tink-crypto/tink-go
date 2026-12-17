@@ -28,10 +28,10 @@ import (
 	"github.com/tink-crypto/tink-go/v2/aead/aesgcm"
 	"github.com/tink-crypto/tink-go/v2/aead/subtle"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/testing/stubkeymanager"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -539,8 +539,8 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsEncryptionFailureIsLogged(t *t
 			Value:           []byte("serialized_key"),
 		},
 	}
-	if err := registry.RegisterKeyManager(km); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(km); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 	annotations := map[string]string{"foo": "bar"}
 	kh := mustCreateHandle(t, annotations, template)

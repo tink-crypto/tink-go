@@ -27,7 +27,6 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/factoryutil"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
@@ -42,7 +41,7 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
-func mustGetLegacyKeyManager(t *testing.T) registry.KeyManager {
+func mustGetLegacyKeyManager(t *testing.T) keymanagerregistry.KeyManager {
 	t.Helper()
 	km, err := keymanagerregistry.Lookup(keytest.LegacyKeyTypeURL)
 	if err != nil {

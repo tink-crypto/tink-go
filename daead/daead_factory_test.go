@@ -25,12 +25,12 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/core/cryptofmt"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/daead"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/config"
 	"github.com/tink-crypto/tink-go/v2/internal/internalapi"
 	"github.com/tink-crypto/tink-go/v2/internal/internalregistry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/primitiveregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/testing/stubkeymanager"
@@ -434,8 +434,8 @@ func TestPrimitiveFactoryWithMonitoringAnnotationsEncryptionFailureIsLogged(t *t
 			KeyMaterialType: tinkpb.KeyData_SYMMETRIC,
 		},
 	}
-	if err := registry.RegisterKeyManager(km); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(km); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 	template := &tinkpb.KeyTemplate{
 		TypeUrl:          typeURL,
@@ -798,7 +798,7 @@ func (s *stubLegacyDEAD) DecryptDeterministically(ct, ad []byte) ([]byte, error)
 
 type stubKeyManager struct{}
 
-var _ registry.KeyManager = (*stubKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*stubKeyManager)(nil)
 
 func (km *stubKeyManager) NewKey(_ []byte) (proto.Message, error) {
 	return nil, fmt.Errorf("not implemented")
@@ -820,8 +820,8 @@ func TestPrimitiveFactoryFallsBackToKeyManager(t *testing.T) {
 	if err := protoserialization.RegisterKeySerializer[*stubKey](&stubKeySerialization{}); err != nil {
 		t.Fatalf("protoserialization.RegisterKeySerializer() err = %v, want nil", err)
 	}
-	if err := registry.RegisterKeyManager(&stubKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() err = %v, want nil", err)
+	if err := keymanagerregistry.Register(&stubKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() err = %v, want nil", err)
 	}
 
 	data := []byte("data")

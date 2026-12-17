@@ -40,11 +40,11 @@ import (
 	_ "github.com/tink-crypto/tink-go/v2/aead/chacha20poly1305"   // To register the ChaCha20Poly1305 key manager, parsers and serializers.
 	_ "github.com/tink-crypto/tink-go/v2/aead/xaesgcm"                     // To register the X-AES-GCM key manager, parsers and serializers.
 	_ "github.com/tink-crypto/tink-go/v2/aead/xchacha20poly1305" // To register the XChaCha20Poly1305 key manager.
-	"github.com/tink-crypto/tink-go/v2/core/registry"
+	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 )
 
 func init() {
-	if err := registry.RegisterKeyManager(new(kmsEnvelopeAEADKeyManager)); err != nil {
+	if err := keymanagerregistry.Register(new(kmsEnvelopeAEADKeyManager)); err != nil {
 		panic(fmt.Sprintf("aead.init() failed: %v", err))
 	}
 }

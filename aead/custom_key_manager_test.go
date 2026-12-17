@@ -24,7 +24,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/aead"
 	"github.com/tink-crypto/tink-go/v2/aead/subtle"
-	"github.com/tink-crypto/tink-go/v2/core/registry"
 	"github.com/tink-crypto/tink-go/v2/insecurecleartextkeyset"
 	"github.com/tink-crypto/tink-go/v2/internal/keymanagerregistry"
 	"github.com/tink-crypto/tink-go/v2/keyset"
@@ -36,11 +35,11 @@ const (
 	customTypeURL = "type.googleapis.com/google.crypto.tink.CustomAesGcmKey"
 )
 
-// customKeyManager is a custom implementation of registry.KeyManager for AES GCM 128.
+// customKeyManager is a custom implementation of keymanagerregistry.KeyManager for AES GCM 128.
 type customKeyManager struct{}
 
 // Assert that customKeyManager implements the KeyManager interface.
-var _ registry.KeyManager = (*customKeyManager)(nil)
+var _ keymanagerregistry.KeyManager = (*customKeyManager)(nil)
 
 func (km *customKeyManager) Primitive(serializedKey []byte) (any, error) {
 	key := new(wrapperspb.BytesValue)
@@ -352,8 +351,8 @@ func TestSerializeAndParseKeysetWorks(t *testing.T) {
 
 func mustRegisterCustomKeyManager(t *testing.T) {
 	t.Helper()
-	if err := registry.RegisterKeyManager(&customKeyManager{}); err != nil {
-		t.Fatalf("registry.RegisterKeyManager() failed: %v", err)
+	if err := keymanagerregistry.Register(&customKeyManager{}); err != nil {
+		t.Fatalf("keymanagerregistry.Register() failed: %v", err)
 	}
 	t.Cleanup(func() {
 		keymanagerregistry.Unregister(customTypeURL)
