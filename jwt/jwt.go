@@ -23,6 +23,12 @@
 //     HS384IgnoredKIDParams, HS512Params and HS512IgnoredKIDParams.
 //   - jwtecdsa: ES384Params, ES384IgnoredKIDParams, ES512Params and
 //     ES512IgnoredKIDParams.
+//   - jwtrsassapkcs1: RS256Mod3072Params, RS256Mod3072IgnoredKIDParams,
+//     RS384Mod3072Params, RS384Mod3072IgnoredKIDParams, RS512Mod4096Params and
+//     RS512Mod4096IgnoredKIDParams.
+//   - jwtrsassapss: PS256Mod3072Params, PS256Mod3072IgnoredKIDParams,
+//     PS384Mod3072Params, PS384Mod3072IgnoredKIDParams, PS512Mod4096Params and
+//     PS512Mod4096IgnoredKIDParams.
 //
 // Functions without a suffix use the Base64EncodedKeyIDAsKID KID strategy and
 // replace the corresponding key templates (e.g. jwthmac.HS256Params replaces
