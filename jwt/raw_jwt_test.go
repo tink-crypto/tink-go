@@ -730,6 +730,46 @@ func TestFromJSONValidationFailures(t *testing.T) {
 			json: `{"exp": -4}`,
 		},
 		{
+			tag:  "json with negative fractional `not before` timestamp fails",
+			json: `{"nbf": -0.5}`,
+		},
+		{
+			tag:  "json with negative fractional `issued at` timestamp fails",
+			json: `{"iat": -0.1}`,
+		},
+		{
+			tag:  "json with negative fractional `expiration` timestamp fails",
+			json: `{"exp": -0.9}`,
+		},
+		{
+			tag:  "json with fractional `not before` timestamp above max fails",
+			json: `{"nbf": 253402300799.5}`,
+		},
+		{
+			tag:  "json with fractional `issued at` timestamp above max fails",
+			json: `{"iat": 253402300799.5}`,
+		},
+		{
+			tag:  "json with fractional `expiration` timestamp above max fails",
+			json: `{"exp": 253402300799.9}`,
+		},
+		{
+			tag:  "json with huge `expiration` timestamp exceeding int64 range fails",
+			json: `{"exp": 1e30}`,
+		},
+		{
+			tag:  "json with huge `not before` timestamp exceeding int64 range fails",
+			json: `{"nbf": 1e30}`,
+		},
+		{
+			tag:  "json with huge `issued at` timestamp exceeding int64 range fails",
+			json: `{"iat": 1e30}`,
+		},
+		{
+			tag:  "json with negative `expiration` timestamp below int64 range fails",
+			json: `{"exp": -1e30}`,
+		},
+		{
 			tag:  "json with `not before` claim of non numeric type fails",
 			json: `{"nbf": "invalid"}`,
 		},
