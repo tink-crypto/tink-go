@@ -14,14 +14,15 @@ package jwtrsassapkcs1
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 
-	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/signature"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
+	"google.golang.org/protobuf/proto"
 
 	jwtrsapb "github.com/tink-crypto/tink-go/v2/proto/jwt_rsa_ssa_pkcs1_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -136,8 +137,8 @@ func (s *parametersParser) Parse(kt *tinkpb.KeyTemplate) (key.Parameters, error)
 	}
 	// Key format cannot specify a CustomKID.
 	publicExponent := new(big.Int).SetBytes(keyFormat.GetPublicExponent())
-	if !publicExponent.IsInt64() {
-		return nil, fmt.Errorf("public exponent cannot be represented as int64")
+	if !publicExponent.IsInt64() || publicExponent.Int64() > math.MaxInt {
+		return nil, fmt.Errorf("public exponent cannot be represented as int")
 	}
 
 	kidStrategy := kidStrategyFromOutputPrefixType(kt.GetOutputPrefixType(), false)
@@ -210,8 +211,8 @@ func publicKeyFromProto(protoPublicKey *jwtrsapb.JwtRsaSsaPkcs1PublicKey, output
 	modulusSizeInBits := new(big.Int).SetBytes(protoPublicKey.GetN()).BitLen()
 
 	publicExponent := new(big.Int).SetBytes(protoPublicKey.GetE())
-	if !publicExponent.IsInt64() {
-		return nil, fmt.Errorf("public exponent cannot be represented as int64")
+	if !publicExponent.IsInt64() || publicExponent.Int64() > math.MaxInt {
+		return nil, fmt.Errorf("public exponent cannot be represented as int")
 	}
 	params, err := NewParameters(ParametersOpts{
 		KidStrategy:       kidStrategy,

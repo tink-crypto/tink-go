@@ -259,6 +259,7 @@ func TestValidateRSAPublicKeyParams(t *testing.T) {
 	invalidPubExponent := new(big.Int).SetInt64(65537 + 1).Bytes()
 	publicExponentTooLarge := make([]byte, 65)
 	publicExponentTooLarge[0] = 0xff
+	publicExponentWrapsInt32 := new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 32), big.NewInt(65537)).Bytes()
 	for _, tc := range []struct {
 		name            string
 		hashType        string
@@ -299,6 +300,13 @@ func TestValidateRSAPublicKeyParams(t *testing.T) {
 			hashType:        "SHA256",
 			modulusSizeBits: 2048,
 			pubExponent:     publicExponentTooLarge,
+			wantErr:         true,
+		},
+		{
+			name:            "public exponent wraps int32 to F4",
+			hashType:        "SHA256",
+			modulusSizeBits: 2048,
+			pubExponent:     publicExponentWrapsInt32,
 			wantErr:         true,
 		},
 	} {
