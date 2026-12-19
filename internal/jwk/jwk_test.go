@@ -20,10 +20,10 @@ import (
 	"slices"
 	"testing"
 
-	spb "google.golang.org/protobuf/types/known/structpb"
 	"github.com/google/go-cmp/cmp"
-	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/internal/jwk"
+	"google.golang.org/protobuf/testing/protocmp"
+	spb "google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestEd25519KeyConversion(t *testing.T) {
@@ -79,35 +79,39 @@ func TestEd25519KeyConversion(t *testing.T) {
 // https://github.com/C2SP/wycheproof/blob/cd27d6419bedd83cbd24611ec54b6d4bfdb0cdca/testvectors/rsa_pkcs1_2048_test.json#L13
 const n2048Base64 = "s1EKK81M5kTFtZSuUFnhKy8FS2WNXaWVmi_fGHG4CLw98-Yo0nkuUarVwSS0O9pFPcpc3kvPKOe9Tv-6DLS3Qru21aATy2PRqjqJ4CYn71OYtSwM_ZfSCKvrjXybzgu-sBmobdtYm-sppbdL-GEHXGd8gdQw8DDCZSR6-dPJFAzLZTCdB-Ctwe_RXPF-ewVdfaOGjkZIzDoYDw7n-OHnsYCYozkbTOcWHpjVevipR-IBpGPi1rvKgFnlcG6d_tj0hWRl_6cS7RqhjoiNEtxqoJzpXs_Kg8xbCxXbCchkf11STA8udiCjQWuWI8rcDwl69XMmHJjIQAqhKvOOQ8rYTQ"
 
-// TestRS256OversizedPublicExponentRejected verifies that a JWK with a
-// public exponent that cannot be represented as int64 is rejected when
-// importing an RS256 (PKCS1) key. This mirrors the existing check in the
-// PSS (PS256/PS384/PS512) import path and prevents silent truncation of
-// a malformed exponent via big.Int.Int64().
-//
-// The crafted exponent is 2^64 + 65537 (base64url: AQAAAAAAAQAB). Its
-// big.Int.Int64() value happens to equal 65537 (low-64-bit wrap-around),
-// so without the IsInt64 guard the import would silently succeed with the
-// truncated value instead of returning an error.
-func TestRS256OversizedPublicExponentRejected(t *testing.T) {
-	// "e" encodes 2^64 + 65537 (9 bytes: 0x010000000000010001).
-	// IsInt64() returns false; Int64() silently wraps to 65537.
-	jwkSet := `{
-		"keys":[
-			{
-				"kty":"RSA",
-				"alg":"RS256",
-				"n":"` + n2048Base64 + `",
-				"e":"AQAAAAAAAQAB",
-				"use":"sig",
-				"key_ops":["verify"]
-			}
-		]
-	}`
+// TestRSAOversizedPublicExponentRejected checks both RS256 (PKCS1) and
+// PS256 (PSS) imports. The exponent 2^64 + 65537 (AQAAAAAAAQAB) exceeds
+// int64, while 2^32 + 65537 (AQABAAE) fits in int64 but narrows to 65537
+// on platforms with 32-bit int. Both exponents must be rejected.
+func TestRSAOversizedPublicExponentRejected(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		alg  string
+		e    string
+	}{
+		{name: "RS256_2pow64_plus_f4", alg: "RS256", e: "AQAAAAAAAQAB"},
+		{name: "RS256_2pow32_plus_f4", alg: "RS256", e: "AQABAAE"},
+		{name: "PS256_2pow64_plus_f4", alg: "PS256", e: "AQAAAAAAAQAB"},
+		{name: "PS256_2pow32_plus_f4", alg: "PS256", e: "AQABAAE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			jwkSet := fmt.Sprintf(`{
+				"keys":[
+					{
+						"kty":"RSA",
+						"alg":%q,
+						"n":%q,
+						"e":%q,
+						"use":"sig",
+						"key_ops":["verify"]
+					}
+				]
+			}`, tc.alg, n2048Base64, tc.e)
 
-	_, err := jwk.ToPublicKeysetHandle([]byte(jwkSet), jwk.Ed25519SupportNone)
-	if err == nil {
-		t.Errorf("ToPublicKeysetHandle() err = nil, want error for oversized public exponent")
+			if _, err := jwk.ToPublicKeysetHandle([]byte(jwkSet), jwk.Ed25519SupportNone); err == nil {
+				t.Errorf("ToPublicKeysetHandle() err = nil, want error for oversized public exponent")
+			}
+		})
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"crypto/rsa"
 	"fmt"
 	"hash"
+	"math"
 	"math/big"
 
 	"github.com/tink-crypto/tink-go/v2/subtle"
@@ -66,8 +67,8 @@ func ValidateRSAPublicKeyParams(hashAlg string, modSizeBits int, pubExponent []b
 		return err
 	}
 	e := new(big.Int).SetBytes(pubExponent)
-	if !e.IsInt64() {
-		return fmt.Errorf("public exponent can't fit in a 64 bit integer")
+	if !e.IsInt64() || e.Int64() > math.MaxInt {
+		return fmt.Errorf("public exponent cannot be represented as int")
 	}
 	return RSAValidPublicExponent(int(e.Int64()))
 }

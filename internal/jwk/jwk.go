@@ -19,10 +19,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"math/big"
 	"slices"
 
-	spb "google.golang.org/protobuf/types/known/structpb"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtecdsa"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtmldsa"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtrsassapkcs1"
@@ -30,6 +30,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
 	"github.com/tink-crypto/tink-go/v2/signature/ed25519"
+	spb "google.golang.org/protobuf/types/known/structpb"
 )
 
 // Ed25519SupportType is an enum to control Ed25519 key conversion.
@@ -170,8 +171,8 @@ func psPublicKeyDataFromStruct(keyStruct *spb.Struct) (key.Key, error) {
 	}
 
 	publicExponent := new(big.Int).SetBytes(rsaPubKey.exponent)
-	if !publicExponent.IsInt64() {
-		return nil, fmt.Errorf("public exponent cannot be represented as int64")
+	if !publicExponent.IsInt64() || publicExponent.Int64() > math.MaxInt {
+		return nil, fmt.Errorf("public exponent cannot be represented as int")
 	}
 
 	params, err := jwtrsassapss.NewParameters(jwtrsassapss.ParametersOpts{
@@ -220,8 +221,8 @@ func rsPublicKeyDataFromStruct(keyStruct *spb.Struct) (key.Key, error) {
 	}
 
 	publicExponent := new(big.Int).SetBytes(rsaPubKey.exponent)
-	if !publicExponent.IsInt64() {
-		return nil, fmt.Errorf("public exponent cannot be represented as int64")
+	if !publicExponent.IsInt64() || publicExponent.Int64() > math.MaxInt {
+		return nil, fmt.Errorf("public exponent cannot be represented as int")
 	}
 
 	params, err := jwtrsassapkcs1.NewParameters(jwtrsassapkcs1.ParametersOpts{

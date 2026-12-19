@@ -16,17 +16,18 @@ package rsassapss
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 
-	"google.golang.org/protobuf/proto"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/internal/signature"
 	"github.com/tink-crypto/tink-go/v2/key"
-	"github.com/tink-crypto/tink-go/v2/secretdata"
 	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
 	rsassapsspb "github.com/tink-crypto/tink-go/v2/proto/rsa_ssa_pss_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
+	"github.com/tink-crypto/tink-go/v2/secretdata"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -169,8 +170,8 @@ func parseParameters(protoHashType, protoMGF1HashType commonpb.HashType, outputP
 	if err != nil {
 		return nil, err
 	}
-	if !exponent.IsInt64() {
-		return nil, fmt.Errorf("public exponent cannot be represented as int64")
+	if !exponent.IsInt64() || exponent.Int64() > math.MaxInt {
+		return nil, fmt.Errorf("public exponent cannot be represented as int")
 	}
 	// Tolerate leading zeros in modulus encoding.
 	return NewParameters(ParametersValues{
@@ -257,8 +258,8 @@ func (s *privateKeyParser) ParseKey(keySerialization *protoserialization.KeySeri
 	// Tolerate leading zeros in modulus encoding.
 	modulus := new(big.Int).SetBytes(protoPublicKey.GetN())
 	exponent := new(big.Int).SetBytes(protoPublicKey.GetE())
-	if !exponent.IsInt64() {
-		return nil, fmt.Errorf("public exponent cannot be represented as int64")
+	if !exponent.IsInt64() || exponent.Int64() > math.MaxInt {
+		return nil, fmt.Errorf("public exponent cannot be represented as int")
 	}
 	saltLength := int(protoPublicKey.GetParams().GetSaltLength())
 	if saltLength == 0 {

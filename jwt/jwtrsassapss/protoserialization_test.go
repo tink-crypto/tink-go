@@ -19,12 +19,12 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/insecuresecretdataaccess"
 	"github.com/tink-crypto/tink-go/v2/internal/protoserialization"
 	"github.com/tink-crypto/tink-go/v2/jwt/jwtrsassapss"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/testing/protocmp"
 
 	jwtrsapb "github.com/tink-crypto/tink-go/v2/proto/jwt_rsa_ssa_pss_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
@@ -393,6 +393,19 @@ func TestParametersParser_Errors(t *testing.T) {
 				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
 			},
 		},
+		{
+			name: "invalid public exponent wraps int32 to f4",
+			kt: &tinkpb.KeyTemplate{
+				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtRsaSsaPssPrivateKey",
+				Value: mustMarshal(t, &jwtrsapb.JwtRsaSsaPssKeyFormat{
+					Algorithm:         jwtrsapb.JwtRsaSsaPssAlgorithm_PS256,
+					ModulusSizeInBits: 2048,
+					PublicExponent:    new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 32), big.NewInt(f4)).Bytes(),
+					Version:           0,
+				}),
+				OutputPrefixType: tinkpb.OutputPrefixType_TINK,
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := protoserialization.ParseParameters(tc.kt); err == nil {
@@ -639,6 +652,19 @@ func TestPublicKeyParser_Errors(t *testing.T) {
 					Algorithm: jwtrsapb.JwtRsaSsaPssAlgorithm_PS256,
 					N:         mustBase64Decode(t, n2048Base64),
 					E:         new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 64), big.NewInt(f4)).Bytes(),
+				}),
+				KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PUBLIC,
+			}, tinkpb.OutputPrefixType_TINK, 12345),
+		},
+		{
+			name: "exponent_wraps_int32_to_f4",
+			publicKeySerialization: mustNewKeySerialization(t, &tinkpb.KeyData{
+				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtRsaSsaPssPublicKey",
+				Value: mustMarshal(t, &jwtrsapb.JwtRsaSsaPssPublicKey{
+					Version:   0,
+					Algorithm: jwtrsapb.JwtRsaSsaPssAlgorithm_PS256,
+					N:         mustBase64Decode(t, n2048Base64),
+					E:         new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 32), big.NewInt(f4)).Bytes(),
 				}),
 				KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PUBLIC,
 			}, tinkpb.OutputPrefixType_TINK, 12345),
@@ -1038,6 +1064,28 @@ func TestPrivateKeyParser_Errors(t *testing.T) {
 						Algorithm: jwtrsapb.JwtRsaSsaPssAlgorithm_PS256,
 						N:         mustBase64Decode(t, n2048Base64),
 						E:         new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 64), big.NewInt(f4)).Bytes(),
+					},
+					D:   mustBase64Decode(t, d2048Base64),
+					P:   mustBase64Decode(t, p2048Base64),
+					Q:   mustBase64Decode(t, q2048Base64),
+					Dp:  mustBase64Decode(t, dp2048Base64),
+					Dq:  mustBase64Decode(t, dq2048Base64),
+					Crt: mustBase64Decode(t, qInv2048Base64),
+				}),
+				KeyMaterialType: tinkpb.KeyData_ASYMMETRIC_PRIVATE,
+			}, tinkpb.OutputPrefixType_TINK, 123),
+		},
+		{
+			name: "exponent_wraps_int32_to_f4",
+			privateKeySerialization: mustNewKeySerialization(t, &tinkpb.KeyData{
+				TypeUrl: "type.googleapis.com/google.crypto.tink.JwtRsaSsaPssPrivateKey",
+				Value: mustMarshal(t, &jwtrsapb.JwtRsaSsaPssPrivateKey{
+					Version: 0,
+					PublicKey: &jwtrsapb.JwtRsaSsaPssPublicKey{
+						Version:   0,
+						Algorithm: jwtrsapb.JwtRsaSsaPssAlgorithm_PS256,
+						N:         mustBase64Decode(t, n2048Base64),
+						E:         new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 32), big.NewInt(f4)).Bytes(),
 					},
 					D:   mustBase64Decode(t, d2048Base64),
 					P:   mustBase64Decode(t, p2048Base64),
