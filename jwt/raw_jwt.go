@@ -16,6 +16,7 @@ package jwt
 
 import (
 	"fmt"
+	"math"
 	"time"
 	"unicode/utf8"
 
@@ -446,12 +447,13 @@ func validateStringClaim(claim string, val *spb.Value) error {
 }
 
 func validateTimeClaim(claim string, val *spb.Value) error {
-	if _, ok := val.Kind.(*spb.Value_NumberValue); !ok {
+	v, ok := val.Kind.(*spb.Value_NumberValue)
+	if !ok {
 		return fmt.Errorf("claim %q MUST be a numeric value, ", claim)
 	}
-	t := int64(val.GetNumberValue())
-	if t > jwtTimestampMax || t < jwtTimestampMin {
-		return fmt.Errorf("invalid timestamp: '%d' for claim: %q", t, claim)
+	t := v.NumberValue
+	if math.IsNaN(t) || math.IsInf(t, 0) || t > jwtTimestampMax || t < jwtTimestampMin {
+		return fmt.Errorf("invalid timestamp: '%v' for claim: %q", t, claim)
 	}
 	return nil
 }
