@@ -256,7 +256,8 @@ func rsaPubKeyFromStruct(keyStruct *spb.Struct) (*rsaPubKey, error) {
 		hasItem(keyStruct, "dq") ||
 		hasItem(keyStruct, "dp") ||
 		hasItem(keyStruct, "d") ||
-		hasItem(keyStruct, "qi") {
+		hasItem(keyStruct, "qi") ||
+		hasItem(keyStruct, "oth") {
 		return nil, fmt.Errorf("private key can't be converted")
 	}
 	if err := expectStringItem(keyStruct, "kty", "RSA"); err != nil {
@@ -373,6 +374,12 @@ func esPublicKeyDataFromStruct(keyStruct *spb.Struct) (key.Key, error) {
 }
 
 func ed25519PublicKeyDataFromStruct(keyStruct *spb.Struct) (key.Key, error) {
+	if err := expectStringItem(keyStruct, "alg", "EdDSA"); err != nil {
+		return nil, err
+	}
+	if hasItem(keyStruct, "d") {
+		return nil, fmt.Errorf("private keys cannot be converted")
+	}
 	if err := expectStringItem(keyStruct, "kty", "OKP"); err != nil {
 		return nil, err
 	}

@@ -20,10 +20,10 @@ import (
 	"slices"
 	"testing"
 
-	spb "google.golang.org/protobuf/types/known/structpb"
 	"github.com/google/go-cmp/cmp"
-	"google.golang.org/protobuf/testing/protocmp"
 	"github.com/tink-crypto/tink-go/v2/internal/jwk"
+	"google.golang.org/protobuf/testing/protocmp"
+	spb "google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestEd25519KeyConversion(t *testing.T) {
@@ -471,6 +471,70 @@ func TestMLDSAPublicKeyNonCanonicalLengthsRejected(t *testing.T) {
 			// Empty public key.
 			if _, err := jwk.ToPublicKeysetHandle(makeJWKSet(c.alg, ""), jwk.Ed25519SupportNone); err == nil {
 				t.Errorf("jwk.ToPublicKeysetHandle(%s empty pub) err = nil, want error", c.alg)
+			}
+		})
+	}
+}
+
+func TestEd25519PrivateKeyRejected(t *testing.T) {
+	jwkSet := `{
+		"keys":[
+			{
+				"kty":"OKP",
+				"crv":"Ed25519",
+				"x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPmd1Xo",
+				"d":"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A",
+				"use":"sig",
+				"alg":"EdDSA",
+				"key_ops":["verify"]
+			}
+		]
+	}`
+	if _, err := jwk.ToPublicKeysetHandle([]byte(jwkSet), jwk.Ed25519SupportTink); err == nil {
+		t.Errorf("ToPublicKeysetHandle() err = nil, want error for Ed25519 private key")
+	}
+}
+
+func TestEd25519InvalidAlgRejected(t *testing.T) {
+	for _, alg := range []string{"Ed", "Ed25519", "Ed448", "EdInvalid"} {
+		t.Run(alg, func(t *testing.T) {
+			jwkSet := fmt.Sprintf(`{
+				"keys":[
+					{
+						"kty":"OKP",
+						"crv":"Ed25519",
+						"x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPmd1Xo",
+						"use":"sig",
+						"alg":%q,
+						"key_ops":["verify"]
+					}
+				]
+			}`, alg)
+			if _, err := jwk.ToPublicKeysetHandle([]byte(jwkSet), jwk.Ed25519SupportTink); err == nil {
+				t.Errorf("ToPublicKeysetHandle(alg=%q) err = nil, want error", alg)
+			}
+		})
+	}
+}
+
+func TestRSAMultiPrimePrivateKeyOthRejected(t *testing.T) {
+	for _, alg := range []string{"RS256", "PS256"} {
+		t.Run(alg, func(t *testing.T) {
+			jwkSet := fmt.Sprintf(`{
+				"keys":[
+					{
+						"kty":"RSA",
+						"alg":%q,
+						"n":"%s",
+						"e":"AQAB",
+						"oth":[{"r":"AQAB","d":"AQAB","t":"AQAB"}],
+						"use":"sig",
+						"key_ops":["verify"]
+					}
+				]
+			}`, alg, n2048Base64)
+			if _, err := jwk.ToPublicKeysetHandle([]byte(jwkSet), jwk.Ed25519SupportNone); err == nil {
+				t.Errorf("ToPublicKeysetHandle(alg=%q with oth) err = nil, want error", alg)
 			}
 		})
 	}
