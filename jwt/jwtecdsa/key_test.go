@@ -13,6 +13,7 @@
 package jwtecdsa_test
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"encoding/hex"
 	"fmt"
@@ -624,5 +625,31 @@ func TestPrivateKeyCreator_Errors(t *testing.T) {
 				t.Logf("keygenregistry.CreateKey() err = %v", err)
 			}
 		})
+	}
+}
+
+func TestPublicKeyPublicPointImmutable(t *testing.T) {
+	params := mustCreateParameters(t, jwtecdsa.IgnoredKID, jwtecdsa.ES256)
+	want := mustHexDecode(t, p256PublicKeyPointHex)
+	point := bytes.Clone(want)
+	k, err := jwtecdsa.NewPublicKey(jwtecdsa.PublicKeyOpts{
+		Parameters:  params,
+		PublicPoint: point,
+	})
+	if err != nil {
+		t.Fatalf("NewPublicKey() err = %v, want nil", err)
+	}
+
+	// Mutating caller input slice must not affect the key.
+	point[1] ^= 0xff
+	if !bytes.Equal(k.PublicPoint(), want) {
+		t.Errorf("k.PublicPoint() mutated after caller modified input slice")
+	}
+
+	// Mutating returned slice must not affect the key.
+	got := k.PublicPoint()
+	got[1] ^= 0xff
+	if !bytes.Equal(k.PublicPoint(), want) {
+		t.Errorf("k.PublicPoint() mutated after caller modified returned slice")
 	}
 }

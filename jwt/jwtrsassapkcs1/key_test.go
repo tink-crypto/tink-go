@@ -967,3 +967,29 @@ func TestPrivateKeyCreator_FailsWithNilParameters(t *testing.T) {
 		t.Errorf("keygenregistry.CreateKey((*jwtrsassapkcs1.Parameters)(nil), 0) err = nil, want error")
 	}
 }
+
+func TestPublicKeyModulusImmutable(t *testing.T) {
+	params := mustCreateParameters(t, jwtrsassapkcs1.IgnoredKID, jwtrsassapkcs1.RS256, 2048)
+	rawModulus := mustBase64Decode(t, n2048Base64)
+	k, err := jwtrsassapkcs1.NewPublicKey(jwtrsassapkcs1.PublicKeyOpts{
+		Parameters: params,
+		Modulus:    rawModulus,
+	})
+	if err != nil {
+		t.Fatalf("NewPublicKey() err = %v, want nil", err)
+	}
+
+	// Mutating caller input slice must not affect the stored modulus.
+	rawModulus[0] ^= 0xff
+	want := mustBase64Decode(t, n2048Base64)
+	if !bytes.Equal(k.Modulus(), want) {
+		t.Errorf("k.Modulus() mutated after caller modified input slice")
+	}
+
+	// Mutating returned slice must not affect the stored modulus.
+	got := k.Modulus()
+	got[0] ^= 0xff
+	if !bytes.Equal(k.Modulus(), want) {
+		t.Errorf("k.Modulus() mutated after caller modified returned slice")
+	}
+}

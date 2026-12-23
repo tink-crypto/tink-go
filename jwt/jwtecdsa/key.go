@@ -114,7 +114,7 @@ func NewPublicKey(opts PublicKeyOpts) (*PublicKey, error) {
 	}
 	return &PublicKey{
 		parameters:    opts.Parameters,
-		publicPoint:   opts.PublicPoint,
+		publicPoint:   bytes.Clone(opts.PublicPoint),
 		idRequirement: opts.IDRequirement,
 		kid:           kid,
 		hasKID:        hasKID,
@@ -129,7 +129,7 @@ func (k *PublicKey) Parameters() key.Parameters { return k.parameters }
 // Point format as per [SEC 1 v2.0, Section 2.3.3].
 //
 // [SEC 1 v2.0, Section 2.3.3]: https://www.secg.org/sec1-v2.pdf#page=17.08
-func (k *PublicKey) PublicPoint() []byte { return k.publicPoint }
+func (k *PublicKey) PublicPoint() []byte { return bytes.Clone(k.publicPoint) }
 
 // KID returns the KID for this key.
 //

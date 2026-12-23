@@ -73,7 +73,7 @@ func NewParameters(keySizeInBytes int, hashType HashType, salt []byte) (*Paramet
 	if hashType == UnknownHashType {
 		return nil, fmt.Errorf("hashType must be specified")
 	}
-	return &Parameters{keySizeInBytes: keySizeInBytes, hashType: hashType, salt: salt}, nil
+	return &Parameters{keySizeInBytes: keySizeInBytes, hashType: hashType, salt: bytes.Clone(salt)}, nil
 }
 
 // KeySizeInBytes returns the key size.
@@ -83,7 +83,7 @@ func (p *Parameters) KeySizeInBytes() int { return p.keySizeInBytes }
 func (p *Parameters) HashType() HashType { return p.hashType }
 
 // Salt returns the salt.
-func (p *Parameters) Salt() []byte { return p.salt }
+func (p *Parameters) Salt() []byte { return bytes.Clone(p.salt) }
 
 // HasIDRequirement tells whether the key has an ID requirement.
 //
