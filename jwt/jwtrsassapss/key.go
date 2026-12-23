@@ -100,7 +100,7 @@ func NewPublicKey(opts PublicKeyOpts) (*PublicKey, error) {
 	}
 	return &PublicKey{
 		parameters:    opts.Parameters,
-		modulus:       opts.Modulus,
+		modulus:       bytes.Clone(opts.Modulus),
 		idRequirement: opts.IDRequirement,
 		kid:           kid,
 		hasKID:        hasKID,

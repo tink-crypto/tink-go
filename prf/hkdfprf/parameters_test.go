@@ -138,3 +138,24 @@ func TestParametersNotEquals(t *testing.T) {
 	}
 
 }
+
+func TestParametersSaltImmutable(t *testing.T) {
+	salt := []byte("my-salt")
+	params, err := hkdfprf.NewParameters(32, hkdfprf.SHA256, salt)
+	if err != nil {
+		t.Fatalf("NewParameters() err = %v, want nil", err)
+	}
+
+	// Mutating caller input slice must not affect the parameters.
+	salt[0] ^= 0xff
+	if !bytes.Equal(params.Salt(), []byte("my-salt")) {
+		t.Errorf("params.Salt() mutated after caller modified input slice")
+	}
+
+	// Mutating returned slice must not affect the parameters.
+	got := params.Salt()
+	got[0] ^= 0xff
+	if !bytes.Equal(params.Salt(), []byte("my-salt")) {
+		t.Errorf("params.Salt() mutated after caller modified returned slice")
+	}
+}
