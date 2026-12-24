@@ -44,7 +44,7 @@ var _ key.Key = (*Key)(nil)
 //  2. prfKey.Parameters() must be equal to parameters.PRFParameters()
 //  3. If parameters.HasIDRequirement() is false, idRequirement must be 0.
 func NewKey(parameters *Parameters, prfKey key.Key, idRequirement uint32) (*Key, error) {
-	if parameters == nil {
+	if parameters == nil || parameters.prfParameters == nil || parameters.derivedKeyParameters == nil {
 		return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: parameters must not be nil")
 	}
 	if prfKey == nil {
@@ -52,11 +52,25 @@ func NewKey(parameters *Parameters, prfKey key.Key, idRequirement uint32) (*Key,
 	}
 
 	// 1.
-	switch prfKey.(type) {
+	switch k := prfKey.(type) {
 	case *aescmacprf.Key:
+		if k == nil {
+			return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: prfKey must not be nil")
+		}
 	case *hkdfprf.Key:
+		if k == nil {
+			return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: prfKey must not be nil")
+		}
+		if p, ok := k.Parameters().(*hkdfprf.Parameters); !ok || p == nil {
+			return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: prfKey has nil parameters")
+		}
 	case *hmacprf.Key:
-		// Do nothing.
+		if k == nil {
+			return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: prfKey must not be nil")
+		}
+		if p, ok := k.Parameters().(*hmacprf.Parameters); !ok || p == nil {
+			return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: prfKey has nil parameters")
+		}
 	default:
 		return nil, fmt.Errorf("prfbasedkeyderivation.NewKey: unknown PRF key type: %T", prfKey)
 	}
@@ -85,40 +99,61 @@ func (k *Key) Parameters() key.Parameters { return k.parameters }
 // IDRequirement returns required to indicate if this key requires an
 // identifier. If it does, id will contain that identifier.
 func (k *Key) IDRequirement() (uint32, bool) {
+	if k == nil || k.parameters == nil {
+		return 0, false
+	}
 	return k.idRequirement, k.parameters.HasIDRequirement()
 }
 
 // Equal returns whether this key object is equal to other.
 func (k *Key) Equal(other key.Key) bool {
+	if k == nil {
+		return false
+	}
 	that, ok := other.(*Key)
-	return ok && k.parameters.Equal(that.parameters) &&
+	if !ok || that == nil {
+		return false
+	}
+	if k.parameters == nil || that.parameters == nil || k.prfKey == nil || that.prfKey == nil {
+		return false
+	}
+	return k.parameters.Equal(that.parameters) &&
 		k.prfKey.Equal(that.prfKey) &&
 		k.idRequirement == that.idRequirement
 }
 
 func createKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 	prfbasedKeyDerivationParams, ok := p.(*Parameters)
-	if !ok {
+	if !ok || prfbasedKeyDerivationParams == nil {
 		return nil, fmt.Errorf("invalid parameters type: %T", p)
+	}
+	if prfbasedKeyDerivationParams.prfParameters == nil || prfbasedKeyDerivationParams.derivedKeyParameters == nil {
+		return nil, fmt.Errorf("invalid parameters: nil inner parameters")
+	}
+	if !prfbasedKeyDerivationParams.HasIDRequirement() && idRequirement != 0 {
+		return nil, fmt.Errorf("idRequirement = %v and parameters.HasIDRequirement() = false, want 0", idRequirement)
 	}
 
 	switch prfKeyTemplateType := prfbasedKeyDerivationParams.PRFParameters().(type) {
 	case *hkdfprf.Parameters:
+		if prfKeyTemplateType == nil {
+			return nil, fmt.Errorf("PRF parameters must not be nil")
+		}
 		// Only HKDF PRF is supported.
 	default:
 		return nil, fmt.Errorf("invalid PRF key template type: got %T, want %T", prfKeyTemplateType, (*hkdfprf.Parameters)(nil))
 	}
 
-	// We are sure this is a PRF-based key derivation parameters object, as
-	// this is checked in the constructor.
-	prfKey, err := keygenregistry.CreateKey(prfbasedKeyDerivationParams.PRFParameters(), idRequirement)
-	if err != nil {
-		return nil, err
+	// We reject key templates for which we cannot derive a key before generating
+	// random PRF key material.
+	if !keyderivers.CanDeriveKey(prfbasedKeyDerivationParams.DerivedKeyParameters()) {
+		return nil, fmt.Errorf("derived key parameters are not supported: %T", prfbasedKeyDerivationParams.DerivedKeyParameters())
 	}
 
-	// We reject key templates for which we cannot derive a key.
-	if !keyderivers.CanDeriveKey(prfbasedKeyDerivationParams.DerivedKeyParameters()) {
-		return nil, fmt.Errorf("PRF key parameters are not supported: %T", prfbasedKeyDerivationParams.DerivedKeyParameters())
+	// PRF keys never have an ID requirement, so idRequirement is always 0.
+	prfKey, err := keygenregistry.CreateKey(prfbasedKeyDerivationParams.PRFParameters(), 0)
+	if err != nil {
+		return nil, err
 	}
 
 	return NewKey(prfbasedKeyDerivationParams, prfKey, idRequirement)

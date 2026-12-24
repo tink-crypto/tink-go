@@ -494,3 +494,144 @@ func TestKeyCreator_FailsIfUnsupportedParamValues(t *testing.T) {
 		})
 	}
 }
+
+func TestNewKeyAndEqualTypedNilAndZeroValue(t *testing.T) {
+	aesCMACPRFKey, err := aescmacprf.NewKey(secretdata.NewBytesFromData([]byte("01234567890123456789012345678901"), insecuresecretdataaccess.Token{}))
+	if err != nil {
+		t.Fatalf("aescmacprf.NewKey() failed: %v", err)
+	}
+	aesCMACPRFParams := aesCMACPRFKey.Parameters().(*aescmacprf.Parameters)
+
+	hkdfPRFParams, err := hkdfprf.NewParameters(32, hkdfprf.SHA256, []byte("salt"))
+	if err != nil {
+		t.Fatalf("hkdfprf.NewParameters() failed: %v", err)
+	}
+	hmacPRFParams, err := hmacprf.NewParameters(32, hmacprf.SHA256)
+	if err != nil {
+		t.Fatalf("hmacprf.NewParameters() failed: %v", err)
+	}
+	derivedNoPrefix, err := aesgcm.NewParameters(aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		TagSizeInBytes: 16,
+		IVSizeInBytes:  12,
+		Variant:        aesgcm.VariantNoPrefix,
+	})
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters() failed: %v", err)
+	}
+
+	aesCMACDeriverParams := mustCreateParameters(t, aesCMACPRFParams, derivedNoPrefix)
+	hkdfDeriverParams := mustCreateParameters(t, hkdfPRFParams, derivedNoPrefix)
+	hmacDeriverParams := mustCreateParameters(t, hmacPRFParams, derivedNoPrefix)
+
+	for _, tc := range []struct {
+		name   string
+		params *prfbasedkeyderivation.Parameters
+		prfKey key.Key
+	}{
+		{
+			name:   "nil_parameters",
+			params: nil,
+			prfKey: aesCMACPRFKey,
+		},
+		{
+			name:   "zero_value_parameters",
+			params: &prfbasedkeyderivation.Parameters{},
+			prfKey: aesCMACPRFKey,
+		},
+		{
+			name:   "typed_nil_aescmacprf_key",
+			params: aesCMACDeriverParams,
+			prfKey: (*aescmacprf.Key)(nil),
+		},
+		{
+			name:   "typed_nil_hkdfprf_key",
+			params: hkdfDeriverParams,
+			prfKey: (*hkdfprf.Key)(nil),
+		},
+		{
+			name:   "typed_nil_hmacprf_key",
+			params: hmacDeriverParams,
+			prfKey: (*hmacprf.Key)(nil),
+		},
+		{
+			name:   "zero_value_hkdfprf_key",
+			params: hkdfDeriverParams,
+			prfKey: &hkdfprf.Key{},
+		},
+		{
+			name:   "zero_value_hmacprf_key",
+			params: hmacDeriverParams,
+			prfKey: &hmacprf.Key{},
+		},
+	} {
+		t.Run("NewKey_"+tc.name, func(t *testing.T) {
+			if _, err := prfbasedkeyderivation.NewKey(tc.params, tc.prfKey, 0); err == nil {
+				t.Errorf("prfbasedkeyderivation.NewKey(%v, %v, 0) succeeded, want error", tc.params, tc.prfKey)
+			}
+		})
+	}
+
+	validKey := mustCreateKey(t, aesCMACPRFParams, aesCMACPRFKey, derivedNoPrefix, 0)
+	t.Run("Equal_typed_nil", func(t *testing.T) {
+		if validKey.Equal((*prfbasedkeyderivation.Key)(nil)) {
+			t.Errorf("validKey.Equal((*Key)(nil)) = true, want false")
+		}
+	})
+	t.Run("Equal_zero_value", func(t *testing.T) {
+		if validKey.Equal(&prfbasedkeyderivation.Key{}) {
+			t.Errorf("validKey.Equal(&Key{}) = true, want false")
+		}
+		if (&prfbasedkeyderivation.Key{}).Equal(validKey) {
+			t.Errorf("(&Key{}).Equal(validKey) = true, want false")
+		}
+		if id, req := (&prfbasedkeyderivation.Key{}).IDRequirement(); id != 0 || req {
+			t.Errorf("(&Key{}).IDRequirement() = (%d, %v), want (0, false)", id, req)
+		}
+	})
+}
+
+func TestKeyCreatorInvalidInputs(t *testing.T) {
+	hkdfPRFParams, err := hkdfprf.NewParameters(32, hkdfprf.SHA256, []byte("salt"))
+	if err != nil {
+		t.Fatalf("hkdfprf.NewParameters() failed: %v", err)
+	}
+	derivedNoPrefix, err := aesgcm.NewParameters(aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		TagSizeInBytes: 16,
+		IVSizeInBytes:  12,
+		Variant:        aesgcm.VariantNoPrefix,
+	})
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters() failed: %v", err)
+	}
+	noPrefixParams := mustCreateParameters(t, hkdfPRFParams, derivedNoPrefix)
+
+	for _, tc := range []struct {
+		name          string
+		params        key.Parameters
+		idRequirement uint32
+	}{
+		{
+			name:          "typed_nil_parameters",
+			params:        (*prfbasedkeyderivation.Parameters)(nil),
+			idRequirement: 0,
+		},
+		{
+			name:          "zero_value_parameters",
+			params:        &prfbasedkeyderivation.Parameters{},
+			idRequirement: 0,
+		},
+		{
+			name:          "no_prefix_with_nonzero_id_requirement",
+			params:        noPrefixParams,
+			idRequirement: 0x1234,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := keygenregistry.CreateKey(tc.params, tc.idRequirement); err == nil {
+				t.Errorf("keygenregistry.CreateKey(%v, %d) err = nil, want error", tc.params, tc.idRequirement)
+			}
+		})
+	}
+}
