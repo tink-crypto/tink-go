@@ -17,7 +17,10 @@ package subtle
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"math/big"
 
+	tinksubtle "github.com/tink-crypto/tink-go/v2/subtle"
 	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
@@ -34,16 +37,37 @@ type ECIESAEADHKDFHybridEncrypt struct {
 // NewECIESAEADHKDFHybridEncrypt returns ECIES encryption construct with HKDF-KEM (key encapsulation mechanism)
 // and AEAD-DEM (data encapsulation mechanism).
 func NewECIESAEADHKDFHybridEncrypt(pub *ECPublicKey, hkdfSalt []byte, hkdfHMACAlgo string, ptFormat string, demHelper EciesAEADHKDFDEMHelper) (*ECIESAEADHKDFHybridEncrypt, error) {
+	if pub == nil {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_encrypt: public key is nil")
+	}
+	if err := validateCurve(pub.Curve); err != nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_encrypt: %v", err)
+	}
 	c, err := GetCurve(pub.Curve.Params().Name)
 	if err != nil {
 		return nil, err
 	}
+	if !isPointInField(c, pub.Point.X, pub.Point.Y) || !c.IsOnCurve(pub.Point.X, pub.Point.Y) {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_encrypt: invalid public key point")
+	}
+	if tinksubtle.GetHashFunc(hkdfHMACAlgo) == nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_encrypt: invalid hash algorithm: %s", hkdfHMACAlgo)
+	}
+	if _, err := encodingSizeInBytes(c, ptFormat); err != nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_encrypt: %v", err)
+	}
+	if demHelper == nil {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_encrypt: DEM helper is nil")
+	}
 	return &ECIESAEADHKDFHybridEncrypt{
 		publicKey: &ECPublicKey{
 			Curve: c,
-			Point: pub.Point,
+			Point: ECPoint{
+				X: new(big.Int).Set(pub.Point.X),
+				Y: new(big.Int).Set(pub.Point.Y),
+			},
 		},
-		hkdfSalt:     hkdfSalt,
+		hkdfSalt:     bytes.Clone(hkdfSalt),
 		hkdfHMACAlgo: hkdfHMACAlgo,
 		pointFormat:  ptFormat,
 		demHelper:    demHelper,
@@ -52,6 +76,9 @@ func NewECIESAEADHKDFHybridEncrypt(pub *ECPublicKey, hkdfSalt []byte, hkdfHMACAl
 
 // Encrypt is used to encrypt using ECIES with a HKDF-KEM and AEAD-DEM mechanisms.
 func (e *ECIESAEADHKDFHybridEncrypt) Encrypt(plaintext, contextInfo []byte) ([]byte, error) {
+	if e == nil || e.publicKey == nil || e.publicKey.Curve == nil || e.demHelper == nil {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_encrypt: uninitialized encryptor")
+	}
 	var b bytes.Buffer
 	sKem := &ECIESHKDFSenderKem{
 		recipientPublicKey: e.publicKey,

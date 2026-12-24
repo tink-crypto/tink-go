@@ -15,8 +15,12 @@
 package subtle
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"math/big"
 
+	tinksubtle "github.com/tink-crypto/tink-go/v2/subtle"
 	"github.com/tink-crypto/tink-go/v2/tink"
 )
 
@@ -33,9 +37,44 @@ type ECIESAEADHKDFHybridDecrypt struct {
 // NewECIESAEADHKDFHybridDecrypt returns ECIES decryption construct with HKDF-KEM (key encapsulation mechanism)
 // and AEAD-DEM (data encapsulation mechanism).
 func NewECIESAEADHKDFHybridDecrypt(pvt *ECPrivateKey, hkdfSalt []byte, hkdfHMACAlgo string, ptFormat string, demHelper EciesAEADHKDFDEMHelper) (*ECIESAEADHKDFHybridDecrypt, error) {
+	if pvt == nil {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_decrypt: private key is nil")
+	}
+	if err := validateCurve(pvt.PublicKey.Curve); err != nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_decrypt: %v", err)
+	}
+	c, err := GetCurve(pvt.PublicKey.Curve.Params().Name)
+	if err != nil {
+		return nil, err
+	}
+	if err := validatePrivateScalar(c, pvt.D); err != nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_decrypt: %v", err)
+	}
+	if tinksubtle.GetHashFunc(hkdfHMACAlgo) == nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_decrypt: invalid hash algorithm: %s", hkdfHMACAlgo)
+	}
+	if _, err := encodingSizeInBytes(c, ptFormat); err != nil {
+		return nil, fmt.Errorf("ecies_aead_hkdf_hybrid_decrypt: %v", err)
+	}
+	if demHelper == nil {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_decrypt: DEM helper is nil")
+	}
+	pubPoint := ECPoint{}
+	if pvt.PublicKey.Point.X != nil {
+		pubPoint.X = new(big.Int).Set(pvt.PublicKey.Point.X)
+	}
+	if pvt.PublicKey.Point.Y != nil {
+		pubPoint.Y = new(big.Int).Set(pvt.PublicKey.Point.Y)
+	}
 	return &ECIESAEADHKDFHybridDecrypt{
-		privateKey:   pvt,
-		hkdfSalt:     hkdfSalt,
+		privateKey: &ECPrivateKey{
+			PublicKey: ECPublicKey{
+				Curve: c,
+				Point: pubPoint,
+			},
+			D: new(big.Int).Set(pvt.D),
+		},
+		hkdfSalt:     bytes.Clone(hkdfSalt),
 		hkdfHMACAlgo: hkdfHMACAlgo,
 		pointFormat:  ptFormat,
 		demHelper:    demHelper,
@@ -44,6 +83,9 @@ func NewECIESAEADHKDFHybridDecrypt(pvt *ECPrivateKey, hkdfSalt []byte, hkdfHMACA
 
 // Decrypt is used to decrypt using ECIES with a HKDF-KEM and AEAD-DEM mechanisms.
 func (e *ECIESAEADHKDFHybridDecrypt) Decrypt(ciphertext, contextInfo []byte) ([]byte, error) {
+	if e == nil || e.privateKey == nil || e.privateKey.PublicKey.Curve == nil || e.demHelper == nil {
+		return nil, errors.New("ecies_aead_hkdf_hybrid_decrypt: uninitialized decryptor")
+	}
 	curve := e.privateKey.PublicKey.Curve
 	headerSize, err := encodingSizeInBytes(curve, e.pointFormat)
 	if err != nil {
@@ -52,10 +94,8 @@ func (e *ECIESAEADHKDFHybridDecrypt) Decrypt(ciphertext, contextInfo []byte) ([]
 	if len(ciphertext) < headerSize {
 		return nil, errors.New("ciphertext too short")
 	}
-	var kemBytes = make([]byte, headerSize)
-	var ct = make([]byte, len(ciphertext)-headerSize)
-	copy(kemBytes, ciphertext[:headerSize])
-	copy(ct, ciphertext[headerSize:])
+	kemBytes := ciphertext[:headerSize]
+	ct := ciphertext[headerSize:]
 	rKem := &ECIESHKDFRecipientKem{
 		recipientPrivateKey: e.privateKey,
 	}

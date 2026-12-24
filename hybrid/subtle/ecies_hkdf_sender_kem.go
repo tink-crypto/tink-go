@@ -14,7 +14,11 @@
 
 package subtle
 
-import "github.com/tink-crypto/tink-go/v2/subtle"
+import (
+	"errors"
+
+	"github.com/tink-crypto/tink-go/v2/subtle"
+)
 
 // KEMKey represents a KEM managed key.
 type KEMKey struct {
@@ -29,6 +33,9 @@ type ECIESHKDFSenderKem struct {
 
 // encapsulate generates an HKDF-based KEMKey.
 func (s *ECIESHKDFSenderKem) encapsulate(hashAlg string, salt []byte, info []byte, keySize uint32, pointFormat string) (*KEMKey, error) {
+	if s == nil || s.recipientPublicKey == nil || s.recipientPublicKey.Curve == nil {
+		return nil, errors.New("ecies_hkdf_sender_kem: uninitialized sender KEM")
+	}
 
 	pvt, err := GenerateECDHKeyPair(s.recipientPublicKey.Curve)
 	if err != nil {

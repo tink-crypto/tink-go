@@ -15,7 +15,6 @@
 package subtle
 
 import (
-	"bytes"
 	"crypto/elliptic"
 	"crypto/rand"
 	"errors"
@@ -40,7 +39,7 @@ func GetECPrivateKey(c elliptic.Curve, b []byte) *ECPrivateKey {
 	d := new(big.Int)
 	d.SetBytes(b)
 
-	x, y := c.Params().ScalarBaseMult(b)
+	x, y := c.ScalarBaseMult(b)
 	pub := ECPublicKey{
 		Curve: c,
 		Point: ECPoint{
@@ -64,6 +63,34 @@ func (p *ECPrivateKey) getParams() *elliptic.CurveParams {
 	return p.PublicKey.Curve.Params()
 }
 
+func validateCurve(c elliptic.Curve) error {
+	if c == nil || c.Params() == nil || c.Params().P == nil || c.Params().N == nil || c.Params().B == nil {
+		return errors.New("invalid curve")
+	}
+	if c.Params().P.Cmp(big.NewInt(1)) <= 0 || c.Params().BitSize <= 0 {
+		return errors.New("invalid curve parameters")
+	}
+	return nil
+}
+
+func isPointInField(c elliptic.Curve, x, y *big.Int) bool {
+	if x == nil || y == nil {
+		return false
+	}
+	p := c.Params().P
+	return x.Sign() >= 0 && x.Cmp(p) < 0 && y.Sign() >= 0 && y.Cmp(p) < 0
+}
+
+func validatePrivateScalar(c elliptic.Curve, d *big.Int) error {
+	if err := validateCurve(c); err != nil {
+		return err
+	}
+	if d == nil || d.Sign() <= 0 || d.Cmp(c.Params().N) >= 0 {
+		return errors.New("invalid private scalar")
+	}
+	return nil
+}
+
 func getModulus(c elliptic.Curve) *big.Int {
 	return c.Params().P
 }
@@ -79,6 +106,9 @@ func fieldSizeInBytes(c elliptic.Curve) int {
 }
 
 func encodingSizeInBytes(c elliptic.Curve, p string) (int, error) {
+	if err := validateCurve(c); err != nil {
+		return 0, err
+	}
 	cSize := fieldSizeInBytes(c)
 	switch p {
 	case "UNCOMPRESSED":
@@ -94,7 +124,10 @@ func encodingSizeInBytes(c elliptic.Curve, p string) (int, error) {
 
 // PointEncode encodes a point into the format specified.
 func PointEncode(c elliptic.Curve, pFormat string, pt ECPoint) ([]byte, error) {
-	if !c.IsOnCurve(pt.X, pt.Y) {
+	if err := validateCurve(c); err != nil {
+		return nil, err
+	}
+	if !isPointInField(c, pt.X, pt.Y) || !c.IsOnCurve(pt.X, pt.Y) {
 		return nil, errors.New("curve check failed")
 	}
 	cSize := fieldSizeInBytes(c)
@@ -109,12 +142,6 @@ func PointEncode(c elliptic.Curve, pFormat string, pt ECPoint) ([]byte, error) {
 		return encoded, nil
 	case "DO_NOT_USE_CRUNCHY_UNCOMPRESSED":
 		encoded := make([]byte, 2*cSize)
-		if len(x) > cSize {
-			x = bytes.Replace(x, []byte("\x00"), []byte{}, -1)
-		}
-		if len(y) > cSize {
-			y = bytes.Replace(y, []byte("\x00"), []byte{}, -1)
-		}
 		copy(encoded[2*cSize-len(y):], y)
 		copy(encoded[cSize-len(x):], x)
 		return encoded, nil
@@ -133,6 +160,9 @@ func PointEncode(c elliptic.Curve, pFormat string, pt ECPoint) ([]byte, error) {
 
 // PointDecode decodes a encoded point to return an ECPoint
 func PointDecode(c elliptic.Curve, pFormat string, e []byte) (*ECPoint, error) {
+	if err := validateCurve(c); err != nil {
+		return nil, err
+	}
 	cSize := fieldSizeInBytes(c)
 	x, y := new(big.Int), new(big.Int)
 	switch pFormat {
@@ -145,7 +175,7 @@ func PointDecode(c elliptic.Curve, pFormat string, e []byte) (*ECPoint, error) {
 		}
 		x.SetBytes(e[1 : cSize+1])
 		y.SetBytes(e[cSize+1:])
-		if !c.IsOnCurve(x, y) {
+		if !isPointInField(c, x, y) || (x.Sign() == 0 && y.Sign() == 0) || !c.IsOnCurve(x, y) {
 			return nil, errors.New("invalid point")
 		}
 		return &ECPoint{
@@ -158,7 +188,7 @@ func PointDecode(c elliptic.Curve, pFormat string, e []byte) (*ECPoint, error) {
 		}
 		x.SetBytes(e[:cSize])
 		y.SetBytes(e[cSize:])
-		if !c.IsOnCurve(x, y) {
+		if !isPointInField(c, x, y) || (x.Sign() == 0 && y.Sign() == 0) || !c.IsOnCurve(x, y) {
 			return nil, errors.New("invalid point")
 		}
 		return &ECPoint{
@@ -183,7 +213,11 @@ func PointDecode(c elliptic.Curve, pFormat string, e []byte) (*ECPoint, error) {
 			return nil, errors.New("x is out of range")
 		}
 		y := getY(x, lsb, c)
-		if y == nil || !c.IsOnCurve(x, y) {
+		wantBit := uint(0)
+		if lsb {
+			wantBit = 1
+		}
+		if y == nil || y.Bit(0) != wantBit || !isPointInField(c, x, y) || !c.IsOnCurve(x, y) {
 			return nil, errors.New("invalid point")
 		}
 		return &ECPoint{
@@ -221,7 +255,14 @@ func getY(x *big.Int, lsb bool, c elliptic.Curve) *big.Int {
 }
 
 func validatePublicPoint(pub *ECPoint, priv *ECPrivateKey) error {
-	if priv.PublicKey.Curve.IsOnCurve(pub.X, pub.Y) {
+	if pub == nil || priv == nil {
+		return errors.New("invalid public key")
+	}
+	c := priv.PublicKey.Curve
+	if err := validateCurve(c); err != nil {
+		return errors.New("invalid public key")
+	}
+	if isPointInField(c, pub.X, pub.Y) && c.IsOnCurve(pub.X, pub.Y) {
 		return nil
 	}
 	return errors.New("invalid public key")
@@ -232,10 +273,13 @@ func ComputeSharedSecret(pub *ECPoint, priv *ECPrivateKey) ([]byte, error) {
 	if err := validatePublicPoint(pub, priv); err != nil {
 		return nil, err
 	}
+	if err := validatePrivateScalar(priv.PublicKey.Curve, priv.D); err != nil {
+		return nil, err
+	}
 
 	x, y := priv.PublicKey.Curve.ScalarMult(pub.X, pub.Y, priv.D.Bytes())
 
-	if x == nil {
+	if x == nil || y == nil {
 		return nil, errors.New("shared key compute error")
 	}
 	// check if x,y are on the curve
@@ -244,6 +288,9 @@ func ComputeSharedSecret(pub *ECPoint, priv *ECPrivateKey) ([]byte, error) {
 	}
 
 	sharedSecret := make([]byte, maxSharedKeyLength(priv.PublicKey))
+	if x.BitLen() > len(sharedSecret)*8 {
+		return nil, errors.New("invalid shared key")
+	}
 	return x.FillBytes(sharedSecret), nil
 }
 
@@ -253,6 +300,9 @@ func maxSharedKeyLength(pub ECPublicKey) int {
 
 // GenerateECDHKeyPair will create a new private key for a given curve.
 func GenerateECDHKeyPair(c elliptic.Curve) (*ECPrivateKey, error) {
+	if err := validateCurve(c); err != nil {
+		return nil, err
+	}
 	p, x, y, err := elliptic.GenerateKey(c, rand.Reader)
 	if err != nil {
 		return nil, err
