@@ -15,12 +15,13 @@
 package subtle
 
 import (
+	"bytes"
 	"fmt"
 	"hash"
 	"io"
 
-	"golang.org/x/crypto/hkdf"
 	"github.com/tink-crypto/tink-go/v2/subtle"
+	"golang.org/x/crypto/hkdf"
 )
 
 const (
@@ -29,26 +30,35 @@ const (
 	// depending on the number of users. (Discussed for example in
 	// https://eprint.iacr.org/2012/159)
 	minHKDFKeySizeInBytes = uint32(32)
+
+	// Per RFC 5869 Section 2.3, HKDF-Expand output length L <= 255 * HashLen.
+	maxHKDFOutputBlocks = uint32(255)
 )
 
 // HKDFPRF is a type that can be used to compute several HKDFs with the same key material.
 type HKDFPRF struct {
-	h    func() hash.Hash
-	key  []byte
-	salt []byte
+	h          func() hash.Hash
+	digestSize uint32
+	key        []byte
+	salt       []byte
 }
 
 // NewHKDFPRF creates a new HKDFPRF object and initializes it with the correct key material.
 func NewHKDFPRF(hashAlg string, key []byte, salt []byte) (*HKDFPRF, error) {
-	h := &HKDFPRF{}
 	hashFunc := subtle.GetHashFunc(hashAlg)
 	if hashFunc == nil {
 		return nil, fmt.Errorf("hkdf: invalid hash algorithm")
 	}
-	h.h = hashFunc
-	h.key = key
-	h.salt = salt
-	return h, nil
+	digestSize, err := subtle.GetHashDigestSize(hashAlg)
+	if err != nil {
+		return nil, fmt.Errorf("hkdf: invalid hash algorithm")
+	}
+	return &HKDFPRF{
+		h:          hashFunc,
+		digestSize: digestSize,
+		key:        bytes.Clone(key),
+		salt:       bytes.Clone(salt),
+	}, nil
 }
 
 // ValidateHKDFPRFParams validates parameters of HKDF constructor.
@@ -68,11 +78,17 @@ func ValidateHKDFPRFParams(hash string, keySize uint32, salt []byte) error {
 
 // ComputePRF computes the HKDF for the given key and data, returning outputLength bytes.
 func (h HKDFPRF) ComputePRF(data []byte, outputLength uint32) ([]byte, error) {
+	if h.h == nil || h.digestSize == 0 {
+		return nil, fmt.Errorf("hkdf: uninitialized HKDFPRF")
+	}
+	maxOutputLength := uint64(maxHKDFOutputBlocks) * uint64(h.digestSize)
+	if uint64(outputLength) > maxOutputLength {
+		return nil, fmt.Errorf("hkdf: invalid output length %d, want between 0 and %d", outputLength, maxOutputLength)
+	}
 	kdf := hkdf.New(h.h, h.key, h.salt, data)
 	output := make([]byte, outputLength)
-	_, err := io.ReadAtLeast(kdf, output, int(outputLength))
-	if err != nil {
+	if _, err := io.ReadFull(kdf, output); err != nil {
 		return nil, fmt.Errorf("Error computing HKDF: %v", err)
 	}
-	return output[:outputLength], nil
+	return output, nil
 }

@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/internal/testing/wycheproof"
@@ -155,6 +156,74 @@ func TestAESCMACPRFOutputLength(t *testing.T) {
 		_, err := prf.ComputePRF([]byte{0x01, 0x02}, uint32(i))
 		if err == nil {
 			t.Errorf("Expected to not be able to compute AES CMAC PRF with %d output length", i)
+		}
+	}
+}
+
+func TestAESCMACPRFKeyImmutability(t *testing.T) {
+	key := bytes.Repeat([]byte{0x42}, 32)
+	data := []byte("input")
+
+	p, err := subtle.NewAESCMACPRF(key)
+	if err != nil {
+		t.Fatalf("subtle.NewAESCMACPRF() err = %v, want nil", err)
+	}
+	want, err := p.ComputePRF(data, 16)
+	if err != nil {
+		t.Fatalf("p.ComputePRF() err = %v, want nil", err)
+	}
+
+	clear(key)
+
+	got, err := p.ComputePRF(data, 16)
+	if err != nil {
+		t.Fatalf("p.ComputePRF() after clearing key err = %v, want nil", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("p.ComputePRF() changed after caller cleared key: got %x, want %x", got, want)
+	}
+}
+
+func TestAESCMACPRFZeroValueFailsCleanly(t *testing.T) {
+	var zeroVal subtle.AESCMACPRF
+	zeroPtr := &subtle.AESCMACPRF{}
+	for _, outLen := range []uint32{0, 1, 16, 17, math.MaxUint32} {
+		if _, err := zeroVal.ComputePRF([]byte("input"), outLen); err == nil {
+			t.Errorf("(subtle.AESCMACPRF{}).ComputePRF(data, %d) err = nil, want non-nil", outLen)
+		}
+		if _, err := zeroPtr.ComputePRF([]byte("input"), outLen); err == nil {
+			t.Errorf("(&subtle.AESCMACPRF{}).ComputePRF(data, %d) err = nil, want non-nil", outLen)
+		}
+	}
+}
+
+func TestAESCMACPRFOutputCapacityAndBounds(t *testing.T) {
+	key := bytes.Repeat([]byte{0x33}, 32)
+	data := []byte("input")
+
+	p, err := subtle.NewAESCMACPRF(key)
+	if err != nil {
+		t.Fatalf("subtle.NewAESCMACPRF() err = %v, want nil", err)
+	}
+	full, err := p.ComputePRF(data, 16)
+	if err != nil {
+		t.Fatalf("p.ComputePRF(data, 16) err = %v, want nil", err)
+	}
+	for _, outLen := range []uint32{0, 1, 8, 15, 16} {
+		out, err := p.ComputePRF(data, outLen)
+		if err != nil {
+			t.Fatalf("p.ComputePRF(data, %d) err = %v, want nil", outLen, err)
+		}
+		if uint32(len(out)) != outLen || uint32(cap(out)) != outLen {
+			t.Errorf("p.ComputePRF(data, %d) len=%d cap=%d, want both %d", outLen, len(out), cap(out), outLen)
+		}
+		if !bytes.Equal(out, full[:outLen]) {
+			t.Errorf("p.ComputePRF(data, %d) = %x, want prefix %x", outLen, out, full[:outLen])
+		}
+	}
+	for _, outLen := range []uint32{17, math.MaxInt32, uint32(math.MaxInt32) + 1, math.MaxUint32} {
+		if _, err := p.ComputePRF(data, outLen); err == nil {
+			t.Errorf("p.ComputePRF(data, %d) err = nil, want non-nil", outLen)
 		}
 	}
 }

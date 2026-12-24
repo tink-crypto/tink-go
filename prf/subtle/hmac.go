@@ -15,6 +15,7 @@
 package subtle
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"fmt"
 	"hash"
@@ -28,20 +29,26 @@ const (
 
 // HMACPRF is a type that can be used to compute several HMACs with the same key material.
 type HMACPRF struct {
-	h   func() hash.Hash
-	key []byte
+	h          func() hash.Hash
+	digestSize uint32
+	key        []byte
 }
 
 // NewHMACPRF creates a new HMACPRF object and initializes it with the correct key material.
 func NewHMACPRF(hashAlg string, key []byte) (*HMACPRF, error) {
-	h := &HMACPRF{}
 	hashFunc := subtle.GetHashFunc(hashAlg)
 	if hashFunc == nil {
 		return nil, fmt.Errorf("hmac: invalid hash algorithm")
 	}
-	h.h = hashFunc
-	h.key = key
-	return h, nil
+	digestSize, err := subtle.GetHashDigestSize(hashAlg)
+	if err != nil {
+		return nil, fmt.Errorf("hmac: invalid hash algorithm")
+	}
+	return &HMACPRF{
+		h:          hashFunc,
+		digestSize: digestSize,
+		key:        bytes.Clone(key),
+	}, nil
 }
 
 // ValidateHMACPRFParams validates parameters of HMAC constructor.
@@ -58,10 +65,15 @@ func ValidateHMACPRFParams(hash string, keySize uint32) error {
 
 // ComputePRF computes the HMAC for the given key and data, returning outputLength bytes.
 func (h HMACPRF) ComputePRF(data []byte, outputLength uint32) ([]byte, error) {
-	mac := hmac.New(h.h, h.key)
-	if outputLength > uint32(mac.Size()) {
-		return nil, fmt.Errorf("outputLength must be between 0 and %d", mac.Size())
+	if h.h == nil || h.digestSize == 0 {
+		return nil, fmt.Errorf("hmac: uninitialized HMACPRF")
 	}
+	if outputLength > h.digestSize {
+		return nil, fmt.Errorf("outputLength must be between 0 and %d", h.digestSize)
+	}
+	mac := hmac.New(h.h, h.key)
 	mac.Write(data)
-	return mac.Sum(nil)[:outputLength], nil
+	tag := mac.Sum(nil)
+	clear(tag[outputLength:])
+	return tag[:outputLength:outputLength], nil
 }

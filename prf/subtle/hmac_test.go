@@ -18,7 +18,9 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/internal/testing/wycheproof"
@@ -218,5 +220,123 @@ func TestValidateHMACPRFParams(t *testing.T) {
 	}
 	if err := subtle.ValidateHMACPRFParams("md5", 32); err == nil {
 		t.Errorf("Weak hash function not detected for HMAC PRF params")
+	}
+}
+
+func TestHMACPRFKeyImmutability(t *testing.T) {
+	data := []byte("input")
+
+	t.Run("clear_key", func(t *testing.T) {
+		key := bytes.Repeat([]byte{0x42}, 32)
+		p, err := subtle.NewHMACPRF("SHA256", key)
+		if err != nil {
+			t.Fatalf("subtle.NewHMACPRF() err = %v, want nil", err)
+		}
+		want, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() err = %v, want nil", err)
+		}
+
+		clear(key)
+
+		got, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() after clearing key err = %v, want nil", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("p.ComputePRF() changed after caller cleared key: got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("concurrent_caller_mutation", func(t *testing.T) {
+		key := bytes.Repeat([]byte{0x42}, 32)
+		p, err := subtle.NewHMACPRF("SHA256", key)
+		if err != nil {
+			t.Fatalf("subtle.NewHMACPRF() err = %v, want nil", err)
+		}
+		want, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() err = %v, want nil", err)
+		}
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				key[i%len(key)] ^= byte(i + 1)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				got, err := p.ComputePRF(data, 32)
+				if err != nil {
+					t.Errorf("p.ComputePRF() err = %v, want nil", err)
+					return
+				}
+				if !bytes.Equal(got, want) {
+					t.Errorf("p.ComputePRF() = %x, want %x", got, want)
+					return
+				}
+			}
+		}()
+		wg.Wait()
+	})
+}
+
+func TestHMACPRFZeroValueFailsCleanly(t *testing.T) {
+	var zeroVal subtle.HMACPRF
+	zeroPtr := &subtle.HMACPRF{}
+	for _, outLen := range []uint32{0, 1, 32, math.MaxUint32} {
+		if _, err := zeroVal.ComputePRF([]byte("input"), outLen); err == nil {
+			t.Errorf("(subtle.HMACPRF{}).ComputePRF(data, %d) err = nil, want non-nil", outLen)
+		}
+		if _, err := zeroPtr.ComputePRF([]byte("input"), outLen); err == nil {
+			t.Errorf("(&subtle.HMACPRF{}).ComputePRF(data, %d) err = nil, want non-nil", outLen)
+		}
+	}
+}
+
+func TestHMACPRFOutputCapacityAndBounds(t *testing.T) {
+	key := bytes.Repeat([]byte{0x22}, 32)
+	data := []byte("input")
+	for _, tc := range []struct {
+		hash       string
+		digestSize uint32
+	}{
+		{hash: "SHA1", digestSize: 20},
+		{hash: "SHA224", digestSize: 28},
+		{hash: "SHA256", digestSize: 32},
+		{hash: "SHA384", digestSize: 48},
+		{hash: "SHA512", digestSize: 64},
+	} {
+		t.Run(tc.hash, func(t *testing.T) {
+			p, err := subtle.NewHMACPRF(tc.hash, key)
+			if err != nil {
+				t.Fatalf("subtle.NewHMACPRF(%q) err = %v, want nil", tc.hash, err)
+			}
+			full, err := p.ComputePRF(data, tc.digestSize)
+			if err != nil {
+				t.Fatalf("p.ComputePRF(data, %d) err = %v, want nil", tc.digestSize, err)
+			}
+			for _, outLen := range []uint32{0, 1, tc.digestSize / 2, tc.digestSize - 1, tc.digestSize} {
+				out, err := p.ComputePRF(data, outLen)
+				if err != nil {
+					t.Fatalf("p.ComputePRF(data, %d) err = %v, want nil", outLen, err)
+				}
+				if uint32(len(out)) != outLen || uint32(cap(out)) != outLen {
+					t.Errorf("p.ComputePRF(data, %d) len=%d cap=%d, want both %d", outLen, len(out), cap(out), outLen)
+				}
+				if !bytes.Equal(out, full[:outLen]) {
+					t.Errorf("p.ComputePRF(data, %d) = %x, want prefix %x", outLen, out, full[:outLen])
+				}
+			}
+			for _, outLen := range []uint32{tc.digestSize + 1, math.MaxInt32, uint32(math.MaxInt32) + 1, math.MaxUint32} {
+				if _, err := p.ComputePRF(data, outLen); err == nil {
+					t.Errorf("p.ComputePRF(data, %d) err = nil, want non-nil", outLen)
+				}
+			}
+		})
 	}
 }
