@@ -642,3 +642,149 @@ func TestPointDecode_InvalidCompressed(t *testing.T) {
 		t.Errorf("PointDecode(COMPRESSED) succeeded for invalid point (x=1), want error")
 	}
 }
+
+type permissiveCurve struct {
+	elliptic.Curve
+}
+
+func (permissiveCurve) IsOnCurve(x, y *big.Int) bool {
+	return x != nil && y != nil
+}
+
+func TestEllipticCurveNilAndInvalidInputs(t *testing.T) {
+	priv, err := subtle.GenerateECDHKeyPair(elliptic.P256())
+	if err != nil {
+		t.Fatalf("GenerateECDHKeyPair() err = %v, want nil", err)
+	}
+	p256 := elliptic.P256()
+	p := p256.Params().P
+	n := p256.Params().N
+
+	t.Run("PointEncode nil curve", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("PointEncode panicked: %v", r)
+			}
+		}()
+		if _, err := subtle.PointEncode(nil, "UNCOMPRESSED", priv.PublicKey.Point); err == nil {
+			t.Errorf("PointEncode(nil curve) err = nil, want error")
+		}
+	})
+
+	t.Run("PointEncode nil coordinates", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("PointEncode panicked: %v", r)
+			}
+		}()
+		if _, err := subtle.PointEncode(p256, "UNCOMPRESSED", subtle.ECPoint{}); err == nil {
+			t.Errorf("PointEncode(nil coordinates) err = nil, want error")
+		}
+	})
+
+	t.Run("PointEncode out-of-range coordinates on permissive curve", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("PointEncode panicked: %v", r)
+			}
+		}()
+		// Values wider than the 32-byte P-256 field size (33 and 34 bytes).
+		oversized33 := new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 256), big.NewInt(1))
+		oversized34 := new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 264), big.NewInt(1))
+		for _, oversized := range []*big.Int{oversized33, oversized34} {
+			for _, format := range []string{"UNCOMPRESSED", "DO_NOT_USE_CRUNCHY_UNCOMPRESSED", "COMPRESSED"} {
+				if _, err := subtle.PointEncode(permissiveCurve{p256}, format, subtle.ECPoint{X: oversized, Y: big.NewInt(1)}); err == nil {
+					t.Errorf("PointEncode(%s, oversized X) err = nil, want error", format)
+				}
+			}
+		}
+	})
+
+	t.Run("PointDecode nil curve", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("PointDecode panicked: %v", r)
+			}
+		}()
+		if _, err := subtle.PointDecode(nil, "UNCOMPRESSED", make([]byte, 65)); err == nil {
+			t.Errorf("PointDecode(nil curve) err = nil, want error")
+		}
+	})
+
+	t.Run("PointDecode out-of-range uncompressed coordinates on permissive curve", func(t *testing.T) {
+		// Encode (P, 1) which is >= P and must be rejected per SEC 1 Section 2.3.4.
+		pBytes := p.Bytes()
+		oneBytes := make([]byte, len(pBytes))
+		oneBytes[len(oneBytes)-1] = 1
+
+		uncompressed := append([]byte{4}, append(append([]byte{}, pBytes...), oneBytes...)...)
+		if _, err := subtle.PointDecode(permissiveCurve{p256}, "UNCOMPRESSED", uncompressed); err == nil {
+			t.Errorf("PointDecode(UNCOMPRESSED, x=P) err = nil, want error")
+		}
+
+		crunchy := append(append([]byte{}, pBytes...), oneBytes...)
+		if _, err := subtle.PointDecode(permissiveCurve{p256}, "DO_NOT_USE_CRUNCHY_UNCOMPRESSED", crunchy); err == nil {
+			t.Errorf("PointDecode(DO_NOT_USE_CRUNCHY_UNCOMPRESSED, x=P) err = nil, want error")
+		}
+	})
+
+	t.Run("ComputeSharedSecret nil inputs", func(t *testing.T) {
+		cases := []struct {
+			name string
+			pub  *subtle.ECPoint
+			priv *subtle.ECPrivateKey
+		}{
+			{"nil pub", nil, priv},
+			{"nil priv", &priv.PublicKey.Point, nil},
+			{"nil pub coordinates", &subtle.ECPoint{}, priv},
+			{"nil priv curve", &priv.PublicKey.Point, &subtle.ECPrivateKey{D: big.NewInt(1)}},
+			{"nil priv D", &priv.PublicKey.Point, &subtle.ECPrivateKey{PublicKey: subtle.ECPublicKey{Curve: p256}}},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				defer func() {
+					if r := recover(); r != nil {
+						t.Fatalf("ComputeSharedSecret panicked: %v", r)
+					}
+				}()
+				if _, err := subtle.ComputeSharedSecret(tc.pub, tc.priv); err == nil {
+					t.Errorf("ComputeSharedSecret(%s) err = nil, want error", tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("ComputeSharedSecret invalid scalars", func(t *testing.T) {
+		invalidScalars := []struct {
+			name string
+			d    *big.Int
+		}{
+			{"negative D", new(big.Int).Neg(priv.D)},
+			{"zero D", big.NewInt(0)},
+			{"D equals N", new(big.Int).Set(n)},
+			{"D greater than N", new(big.Int).Add(n, big.NewInt(1))},
+		}
+		for _, tc := range invalidScalars {
+			t.Run(tc.name, func(t *testing.T) {
+				badPriv := &subtle.ECPrivateKey{
+					PublicKey: subtle.ECPublicKey{Curve: p256},
+					D:         tc.d,
+				}
+				if _, err := subtle.ComputeSharedSecret(&priv.PublicKey.Point, badPriv); err == nil {
+					t.Errorf("ComputeSharedSecret(%s) err = nil, want error", tc.name)
+				}
+			})
+		}
+	})
+
+	t.Run("GenerateECDHKeyPair nil curve", func(t *testing.T) {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("GenerateECDHKeyPair panicked: %v", r)
+			}
+		}()
+		if _, err := subtle.GenerateECDHKeyPair(nil); err == nil {
+			t.Errorf("GenerateECDHKeyPair(nil) err = nil, want error")
+		}
+	})
+}

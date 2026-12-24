@@ -14,7 +14,11 @@
 
 package subtle
 
-import "github.com/tink-crypto/tink-go/v2/subtle"
+import (
+	"errors"
+
+	"github.com/tink-crypto/tink-go/v2/subtle"
+)
 
 // ECIESHKDFRecipientKem represents a HKDF-based KEM (key encapsulation mechanism)
 // for ECIES recipient.
@@ -24,6 +28,9 @@ type ECIESHKDFRecipientKem struct {
 
 // decapsulate uses the KEM to generate a new HKDF-based key.
 func (s *ECIESHKDFRecipientKem) decapsulate(kem []byte, hashAlg string, salt []byte, info []byte, keySize uint32, pointFormat string) ([]byte, error) {
+	if s == nil || s.recipientPrivateKey == nil || s.recipientPrivateKey.PublicKey.Curve == nil {
+		return nil, errors.New("ecies_hkdf_recipient_kem: uninitialized recipient KEM")
+	}
 	pubPoint, err := PointDecode(s.recipientPrivateKey.PublicKey.Curve, pointFormat, kem)
 	if err != nil {
 		return nil, err

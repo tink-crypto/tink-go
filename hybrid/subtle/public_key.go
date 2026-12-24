@@ -15,6 +15,7 @@
 package subtle
 
 import (
+	"bytes"
 	"fmt"
 
 	"github.com/tink-crypto/tink-go/v2/hybrid/hpke"
@@ -24,15 +25,15 @@ import (
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
 )
 
-// SerializePrimaryPublicKey serializes a public keyset handle's primary key if
-// the primary key is a public key and matches both the template argument and a
-// supported template.
-//
-// Supported templates are the same as KeysetHandleFromSerializedPublicKey's:
-//   - DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_Raw_Key_Template,
-//     which returns the KEM-encoding of the public key, i.e. SerializePublicKey
-//     in https://www.rfc-editor.org/rfc/rfc9180.html#section-7.1.1.
-func SerializePrimaryPublicKey(handle *keyset.Handle, template *tinkpb.KeyTemplate) ([]byte, error) {
+const hpkePrivateKeyTypeURL = "type.googleapis.com/google.crypto.tink.HpkePrivateKey"
+
+func parseAndValidateHPKEParameters(template *tinkpb.KeyTemplate) (*hpke.Parameters, error) {
+	if template == nil {
+		return nil, fmt.Errorf("template is nil")
+	}
+	if template.GetTypeUrl() != hpkePrivateKeyTypeURL {
+		return nil, fmt.Errorf("invalid template type URL: got %q, want %q", template.GetTypeUrl(), hpkePrivateKeyTypeURL)
+	}
 	params, err := protoserialization.ParseParameters(template)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse parameters: %v", err)
@@ -44,6 +45,22 @@ func SerializePrimaryPublicKey(handle *keyset.Handle, template *tinkpb.KeyTempla
 	if err := validateParameters(paramsHPKE); err != nil {
 		return nil, fmt.Errorf("invalid parameters: %v", err)
 	}
+	return paramsHPKE, nil
+}
+
+// SerializePrimaryPublicKey serializes a public keyset handle's primary key if
+// the primary key is a public key and matches both the template argument and a
+// supported template.
+//
+// Supported templates are the same as KeysetHandleFromSerializedPublicKey's:
+//   - DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_Raw_Key_Template,
+//     which returns the KEM-encoding of the public key, i.e. SerializePublicKey
+//     in https://www.rfc-editor.org/rfc/rfc9180.html#section-7.1.1.
+func SerializePrimaryPublicKey(handle *keyset.Handle, template *tinkpb.KeyTemplate) ([]byte, error) {
+	paramsHPKE, err := parseAndValidateHPKEParameters(template)
+	if err != nil {
+		return nil, err
+	}
 	primaryEntry, err := handle.Primary()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get primary key: %v", err)
@@ -53,7 +70,7 @@ func SerializePrimaryPublicKey(handle *keyset.Handle, template *tinkpb.KeyTempla
 		if !paramsHPKE.Equal(publicKey.Parameters()) {
 			return nil, fmt.Errorf("invalid template: %v, want %v", paramsHPKE, publicKey.Parameters())
 		}
-		return publicKey.PublicKeyBytes(), nil
+		return bytes.Clone(publicKey.PublicKeyBytes()), nil
 	default:
 		return nil, fmt.Errorf("invalid key type: %T, want %T", publicKey, (*hpke.PublicKey)(nil))
 	}
@@ -68,16 +85,9 @@ func SerializePrimaryPublicKey(handle *keyset.Handle, template *tinkpb.KeyTempla
 //     SerializePublicKey in
 //     https://www.rfc-editor.org/rfc/rfc9180.html#section-7.1.1.
 func KeysetHandleFromSerializedPublicKey(pubKeyBytes []byte, template *tinkpb.KeyTemplate) (*keyset.Handle, error) {
-	params, err := protoserialization.ParseParameters(template)
+	paramsHPKE, err := parseAndValidateHPKEParameters(template)
 	if err != nil {
-		return nil, fmt.Errorf("failed to parse parameters: %v", err)
-	}
-	paramsHPKE, ok := params.(*hpke.Parameters)
-	if !ok {
-		return nil, fmt.Errorf("invalid parameters type: %T, want %T", params, (*hpke.Parameters)(nil))
-	}
-	if err := validateParameters(paramsHPKE); err != nil {
-		return nil, fmt.Errorf("invalid parameters: %v", err)
+		return nil, err
 	}
 	pubKey, err := hpke.NewPublicKey(pubKeyBytes, 0, paramsHPKE)
 	if err != nil {
@@ -104,9 +114,6 @@ func validateParameters(params *hpke.Parameters) error {
 	}
 	if params.KDFID() != hpke.HKDFSHA256 {
 		return fmt.Errorf("invalid KDF ID: %v, want %v", params.KDFID(), hpke.HKDFSHA256)
-	}
-	if params.Variant() != hpke.VariantNoPrefix {
-		return fmt.Errorf("invalid variant: %v, want %v", params.Variant(), hpke.VariantNoPrefix)
 	}
 	return nil
 }

@@ -16,14 +16,18 @@ package subtle_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
-	"github.com/tink-crypto/tink-go/v2/hybrid/hpke"
 	"github.com/tink-crypto/tink-go/v2/hybrid"
+	"github.com/tink-crypto/tink-go/v2/hybrid/hpke"
 	"github.com/tink-crypto/tink-go/v2/hybrid/subtle"
 	"github.com/tink-crypto/tink-go/v2/keyset"
-	"github.com/tink-crypto/tink-go/v2/subtle/random"
+	commonpb "github.com/tink-crypto/tink-go/v2/proto/common_go_proto"
+	eciespb "github.com/tink-crypto/tink-go/v2/proto/ecies_aead_hkdf_go_proto"
 	tinkpb "github.com/tink-crypto/tink-go/v2/proto/tink_go_proto"
+	"github.com/tink-crypto/tink-go/v2/subtle/random"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestHPKEPublicKeySerialization(t *testing.T) {
@@ -279,5 +283,120 @@ func TestKeysetHandleFromSerializedPublicKeyInvalidTemplateFails(t *testing.T) {
 				t.Errorf("KeysetHandleFromSerializedPublicKey(%v, %v) err = nil, want error", pubKeyBytes, test.template)
 			}
 		})
+	}
+}
+
+func TestSerializePrimaryPublicKeyReturnsCopy(t *testing.T) {
+	keyTemplate := hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_Raw_Key_Template()
+	privHandle, err := keyset.NewHandle(keyTemplate)
+	if err != nil {
+		t.Fatalf("NewHandle() err = %v, want nil", err)
+	}
+	pubHandle, err := privHandle.Public()
+	if err != nil {
+		t.Fatalf("Public() err = %v, want nil", err)
+	}
+
+	pubKeyBytes, err := subtle.SerializePrimaryPublicKey(pubHandle, keyTemplate)
+	if err != nil {
+		t.Fatalf("SerializePrimaryPublicKey() err = %v, want nil", err)
+	}
+	original := bytes.Clone(pubKeyBytes)
+
+	// Mutate the returned slice in place.
+	for i := range pubKeyBytes {
+		pubKeyBytes[i] ^= 0xff
+	}
+
+	// Re-serializing and encrypting with pubHandle must remain unaffected.
+	pubKeyBytesAfter, err := subtle.SerializePrimaryPublicKey(pubHandle, keyTemplate)
+	if err != nil {
+		t.Fatalf("SerializePrimaryPublicKey() after mutation err = %v, want nil", err)
+	}
+	if !bytes.Equal(pubKeyBytesAfter, original) {
+		t.Errorf("mutating returned slice corrupted keyset handle public key: got %x, want %x", pubKeyBytesAfter, original)
+	}
+
+	enc, err := hybrid.NewHybridEncrypt(pubHandle)
+	if err != nil {
+		t.Fatalf("NewHybridEncrypt() err = %v, want nil", err)
+	}
+	dec, err := hybrid.NewHybridDecrypt(privHandle)
+	if err != nil {
+		t.Fatalf("NewHybridDecrypt() err = %v, want nil", err)
+	}
+	ct, err := enc.Encrypt([]byte("plaintext"), []byte("ctx"))
+	if err != nil {
+		t.Fatalf("Encrypt() err = %v, want nil", err)
+	}
+	pt, err := dec.Decrypt(ct, []byte("ctx"))
+	if err != nil {
+		t.Fatalf("Decrypt() err = %v, want nil (public key in handle was corrupted)", err)
+	}
+	if !bytes.Equal(pt, []byte("plaintext")) {
+		t.Errorf("Decrypt() = %q, want %q", pt, "plaintext")
+	}
+}
+
+func TestPublicKeyRejectsNonHPKETemplateBeforeParsing(t *testing.T) {
+	keyTemplate := hybrid.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_Raw_Key_Template()
+	privHandle, err := keyset.NewHandle(keyTemplate)
+	if err != nil {
+		t.Fatalf("NewHandle() err = %v, want nil", err)
+	}
+	pubHandle, err := privHandle.Public()
+	if err != nil {
+		t.Fatalf("Public() err = %v, want nil", err)
+	}
+	pubKeyBytes, err := subtle.SerializePrimaryPublicKey(pubHandle, keyTemplate)
+	if err != nil {
+		t.Fatalf("SerializePrimaryPublicKey() err = %v, want nil", err)
+	}
+
+	// Build a nested ECIES template whose inner DEM recursively references ECIES
+	// before terminating with a nil DEM. Without a TypeURL allowlist before
+	// protoserialization.ParseParameters, both functions invoke the recursive
+	// ECIES parser on the full nested payload.
+	nested := &tinkpb.KeyTemplate{
+		TypeUrl:          "type.googleapis.com/google.crypto.tink.EciesAeadHkdfPrivateKey",
+		OutputPrefixType: tinkpb.OutputPrefixType_RAW,
+	}
+	for i := 0; i < 64; i++ {
+		val, err := proto.Marshal(&eciespb.EciesAeadHkdfKeyFormat{
+			Params: &eciespb.EciesAeadHkdfParams{
+				KemParams: &eciespb.EciesHkdfKemParams{
+					CurveType:    commonpb.EllipticCurveType_NIST_P256,
+					HkdfHashType: commonpb.HashType_SHA256,
+				},
+				DemParams: &eciespb.EciesAeadDemParams{
+					AeadDem: nested,
+				},
+				EcPointFormat: commonpb.EcPointFormat_UNCOMPRESSED,
+			},
+		})
+		if err != nil {
+			t.Fatalf("proto.Marshal() err = %v, want nil", err)
+		}
+		nested = &tinkpb.KeyTemplate{
+			TypeUrl:          "type.googleapis.com/google.crypto.tink.EciesAeadHkdfPrivateKey",
+			OutputPrefixType: tinkpb.OutputPrefixType_RAW,
+			Value:            val,
+		}
+	}
+
+	if _, err := subtle.SerializePrimaryPublicKey(pubHandle, nested); err == nil {
+		t.Fatalf("SerializePrimaryPublicKey(nested ECIES) err = nil, want error")
+	} else if !strings.Contains(err.Error(), "type URL") {
+		t.Errorf("SerializePrimaryPublicKey(nested ECIES) err = %q, want rejection by type URL before parameter parsing", err)
+	}
+
+	if _, err := subtle.KeysetHandleFromSerializedPublicKey(pubKeyBytes, nested); err == nil {
+		t.Fatalf("KeysetHandleFromSerializedPublicKey(nested ECIES) err = nil, want error")
+	} else if !strings.Contains(err.Error(), "type URL") {
+		t.Errorf("KeysetHandleFromSerializedPublicKey(nested ECIES) err = %q, want rejection by type URL before parameter parsing", err)
+	}
+
+	if _, err := subtle.KeysetHandleFromSerializedPublicKey(pubKeyBytes, nil); err == nil {
+		t.Errorf("KeysetHandleFromSerializedPublicKey(nil template) err = nil, want error")
 	}
 }
