@@ -236,3 +236,73 @@ func TestParametersNotEqual(t *testing.T) {
 		t.Errorf("params1.Equal(params3) = true, want false")
 	}
 }
+
+func TestParametersTypedNilAndZeroValue(t *testing.T) {
+	aesCMACPRF, err := aescmacprf.NewParameters(32)
+	if err != nil {
+		t.Fatalf("aescmacprf.NewParameters(32) failed: %v", err)
+	}
+	derivedKeyParameters, err := aesgcm.NewParameters(aesgcm.ParametersOpts{
+		KeySizeInBytes: 32,
+		TagSizeInBytes: 16,
+		IVSizeInBytes:  12,
+		Variant:        aesgcm.VariantNoPrefix,
+	})
+	if err != nil {
+		t.Fatalf("aesgcm.NewParameters() failed: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name                 string
+		prfParameters        key.Parameters
+		derivedKeyParameters key.Parameters
+	}{
+		{
+			name:                 "typed_nil_aescmacprf_parameters",
+			prfParameters:        (*aescmacprf.Parameters)(nil),
+			derivedKeyParameters: derivedKeyParameters,
+		},
+		{
+			name:                 "typed_nil_hkdfprf_parameters",
+			prfParameters:        (*hkdfprf.Parameters)(nil),
+			derivedKeyParameters: derivedKeyParameters,
+		},
+		{
+			name:                 "typed_nil_hmacprf_parameters",
+			prfParameters:        (*hmacprf.Parameters)(nil),
+			derivedKeyParameters: derivedKeyParameters,
+		},
+		{
+			name:                 "typed_nil_derivedKeyParameters",
+			prfParameters:        &aesCMACPRF,
+			derivedKeyParameters: (*aesgcm.Parameters)(nil),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := prfbasedkeyderivation.NewParameters(tc.prfParameters, tc.derivedKeyParameters); err == nil {
+				t.Errorf("prfbasedkeyderivation.NewParameters(%v, %v) succeeded, want error", tc.prfParameters, tc.derivedKeyParameters)
+			}
+		})
+	}
+
+	validParams, err := prfbasedkeyderivation.NewParameters(&aesCMACPRF, derivedKeyParameters)
+	if err != nil {
+		t.Fatalf("prfbasedkeyderivation.NewParameters() failed: %v", err)
+	}
+	t.Run("equal_with_typed_nil", func(t *testing.T) {
+		if validParams.Equal((*prfbasedkeyderivation.Parameters)(nil)) {
+			t.Errorf("validParams.Equal((*Parameters)(nil)) = true, want false")
+		}
+	})
+	t.Run("equal_with_zero_value", func(t *testing.T) {
+		if validParams.Equal(&prfbasedkeyderivation.Parameters{}) {
+			t.Errorf("validParams.Equal(&Parameters{}) = true, want false")
+		}
+		if (&prfbasedkeyderivation.Parameters{}).Equal(validParams) {
+			t.Errorf("(&Parameters{}).Equal(validParams) = true, want false")
+		}
+		if (&prfbasedkeyderivation.Parameters{}).HasIDRequirement() {
+			t.Errorf("(&Parameters{}).HasIDRequirement() = true, want false")
+		}
+	})
+}

@@ -16,6 +16,7 @@ package prfbasedkeyderivation
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/prf/aescmacprf"
@@ -31,6 +32,14 @@ type Parameters struct {
 
 var _ key.Parameters = (*Parameters)(nil)
 
+func isNilParameters(p key.Parameters) bool {
+	if p == nil {
+		return true
+	}
+	rv := reflect.ValueOf(p)
+	return rv.Kind() == reflect.Pointer && rv.IsNil()
+}
+
 // NewParameters creates a new Parameters struct.
 //
 // The PRF parameters must be one of the following types:
@@ -41,16 +50,24 @@ func NewParameters(prfParameters key.Parameters, derivedKeyParameters key.Parame
 	if prfParameters == nil {
 		return nil, fmt.Errorf("prfParameters must not be nil")
 	}
-	if derivedKeyParameters == nil {
+	if isNilParameters(derivedKeyParameters) {
 		return nil, fmt.Errorf("derivedKeyParameters must not be nil")
 	}
-	switch prfParametersType := prfParameters.(type) {
+	switch p := prfParameters.(type) {
 	case *aescmacprf.Parameters:
+		if p == nil {
+			return nil, fmt.Errorf("prfParameters must not be nil")
+		}
 	case *hkdfprf.Parameters:
+		if p == nil {
+			return nil, fmt.Errorf("prfParameters must not be nil")
+		}
 	case *hmacprf.Parameters:
-		// Do nothing.
+		if p == nil {
+			return nil, fmt.Errorf("prfParameters must not be nil")
+		}
 	default:
-		return nil, fmt.Errorf("invalid PRF parameters type: %T", prfParametersType)
+		return nil, fmt.Errorf("invalid PRF parameters type: %T", p)
 	}
 	return &Parameters{
 		prfParameters:        prfParameters,
@@ -66,12 +83,25 @@ func (p *Parameters) DerivedKeyParameters() key.Parameters { return p.derivedKey
 
 // HasIDRequirement implements key.Parameters.
 func (p *Parameters) HasIDRequirement() bool {
+	if p == nil || p.derivedKeyParameters == nil {
+		return false
+	}
 	return p.DerivedKeyParameters().HasIDRequirement()
 }
 
 // Equal implements key.Parameters.
 func (p *Parameters) Equal(other key.Parameters) bool {
+	if p == nil {
+		return false
+	}
 	otherParams, ok := other.(*Parameters)
-	return ok && p.prfParameters.Equal(otherParams.prfParameters) &&
+	if !ok || otherParams == nil {
+		return false
+	}
+	if p.prfParameters == nil || otherParams.prfParameters == nil ||
+		p.derivedKeyParameters == nil || otherParams.derivedKeyParameters == nil {
+		return false
+	}
+	return p.prfParameters.Equal(otherParams.prfParameters) &&
 		p.derivedKeyParameters.Equal(otherParams.derivedKeyParameters)
 }
