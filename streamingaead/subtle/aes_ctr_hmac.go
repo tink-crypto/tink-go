@@ -22,12 +22,13 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 
 	// Placeholder for internal crypto/cipher allowlist, please ignore.
 	subtleaead "github.com/tink-crypto/tink-go/v2/aead/subtle"
 	"github.com/tink-crypto/tink-go/v2/streamingaead/subtle/noncebased"
-	"github.com/tink-crypto/tink-go/v2/subtle/random"
 	"github.com/tink-crypto/tink-go/v2/subtle"
+	"github.com/tink-crypto/tink-go/v2/subtle/random"
 )
 
 const (
@@ -76,10 +77,16 @@ type AESCTRHMAC struct {
 //
 // firstSegmentOffset is the offset of the first ciphertext segment.
 func NewAESCTRHMAC(mainKey []byte, hkdfAlg string, keySizeInBytes int, tagAlg string, tagSizeInBytes, ciphertextSegmentSize, firstSegmentOffset int) (*AESCTRHMAC, error) {
+	if keySizeInBytes < 0 || keySizeInBytes > math.MaxInt32 {
+		return nil, fmt.Errorf("invalid AES key size; want 16 or 32, got %d", keySizeInBytes)
+	}
+	if err := subtleaead.ValidateAESKeySize(uint32(keySizeInBytes)); err != nil {
+		return nil, err
+	}
 	if len(mainKey) < 16 || len(mainKey) < keySizeInBytes {
 		return nil, errors.New("mainKey too short")
 	}
-	if err := subtleaead.ValidateAESKeySize(uint32(keySizeInBytes)); err != nil {
+	if _, err := subtle.GetHashDigestSize(hkdfAlg); err != nil {
 		return nil, err
 	}
 	if tagSizeInBytes < 10 {
@@ -89,14 +96,18 @@ func NewAESCTRHMAC(mainKey []byte, hkdfAlg string, keySizeInBytes int, tagAlg st
 	if err != nil {
 		return nil, err
 	}
-	if uint32(tagSizeInBytes) > digestSize {
+	if tagSizeInBytes > int(digestSize) {
 		return nil, errors.New("tag size too big")
 	}
 	if firstSegmentOffset < 0 {
 		return nil, errors.New("firstSegmentOffset must not be negative")
 	}
+	if ciphertextSegmentSize > math.MaxInt-1 {
+		return nil, errors.New("ciphertextSegmentSize too large")
+	}
 	headerLen := 1 + keySizeInBytes + AESCTRHMACNoncePrefixSizeInBytes
-	if ciphertextSegmentSize <= firstSegmentOffset+headerLen+tagSizeInBytes {
+	minOverhead := headerLen + tagSizeInBytes
+	if ciphertextSegmentSize <= minOverhead || firstSegmentOffset >= ciphertextSegmentSize-minOverhead {
 		return nil, errors.New("ciphertextSegmentSize too small")
 	}
 
@@ -117,6 +128,9 @@ func NewAESCTRHMAC(mainKey []byte, hkdfAlg string, keySizeInBytes int, tagAlg st
 
 // HeaderLength returns the length of the encryption header.
 func (a *AESCTRHMAC) HeaderLength() int {
+	if a == nil || a.keySizeInBytes == 0 {
+		return 0
+	}
 	return 1 + a.keySizeInBytes + AESCTRHMACNoncePrefixSizeInBytes
 }
 
@@ -183,6 +197,16 @@ type aesCTRHMACWriter struct {
 // data is not included in the ciphertext and has to be passed in as parameter
 // for decryption.
 func (a *AESCTRHMAC) NewEncryptingWriter(w io.Writer, aad []byte) (io.WriteCloser, error) {
+	if a == nil || a.keySizeInBytes == 0 {
+		return nil, errors.New("uninitialized AESCTRHMAC")
+	}
+	if w == nil {
+		return nil, errors.New("w must not be nil")
+	}
+	hashFunc := subtle.GetHashFunc(a.tagAlg)
+	if hashFunc == nil {
+		return nil, errors.New("invalid hash algorithm")
+	}
 	salt := random.GetRandomBytes(uint32(a.keySizeInBytes))
 	noncePrefix := random.GetRandomBytes(AESCTRHMACNoncePrefixSizeInBytes)
 
@@ -196,19 +220,11 @@ func (a *AESCTRHMAC) NewEncryptingWriter(w io.Writer, aad []byte) (io.WriteClose
 		return nil, err
 	}
 
-	header := make([]byte, a.HeaderLength())
-	header[0] = byte(a.HeaderLength())
-	copy(header[1:], salt)
-	copy(header[1+len(salt):], noncePrefix)
-	if _, err := w.Write(header); err != nil {
-		return nil, err
-	}
-
 	nw, err := noncebased.NewWriter(noncebased.WriterParams{
 		W: w,
 		SegmentEncrypter: aesCTRHMACSegmentEncrypter{
 			blockCipher:    blockCipher,
-			mac:            hmac.New(subtle.GetHashFunc(a.tagAlg), hmacKey),
+			mac:            hmac.New(hashFunc, hmacKey),
 			tagSizeInBytes: a.tagSizeInBytes,
 		},
 		NonceSize:                    AESCTRHMACNonceSizeInBytes,
@@ -219,6 +235,19 @@ func (a *AESCTRHMAC) NewEncryptingWriter(w io.Writer, aad []byte) (io.WriteClose
 	if err != nil {
 		return nil, err
 	}
+
+	header := make([]byte, a.HeaderLength())
+	header[0] = byte(a.HeaderLength())
+	copy(header[1:], salt)
+	copy(header[1+len(salt):], noncePrefix)
+	n, err := w.Write(header)
+	if err != nil {
+		return nil, err
+	}
+	if n != len(header) {
+		return nil, io.ErrShortWrite
+	}
+
 	return &aesCTRHMACWriter{Writer: nw}, nil
 }
 
@@ -271,6 +300,16 @@ type aesCTRHMACReader struct {
 // any read-operation via the wrapper results in AEAD-decryption of the
 // underlying ciphertext, using aad as associated authenticated data.
 func (a *AESCTRHMAC) NewDecryptingReader(r io.Reader, aad []byte) (io.Reader, error) {
+	if a == nil || a.keySizeInBytes == 0 {
+		return nil, errors.New("uninitialized AESCTRHMAC")
+	}
+	if r == nil {
+		return nil, errors.New("r must not be nil")
+	}
+	hashFunc := subtle.GetHashFunc(a.tagAlg)
+	if hashFunc == nil {
+		return nil, errors.New("invalid hash algorithm")
+	}
 	hlen := make([]byte, 1)
 	if _, err := io.ReadFull(r, hlen); err != nil {
 		return nil, err
@@ -303,7 +342,7 @@ func (a *AESCTRHMAC) NewDecryptingReader(r io.Reader, aad []byte) (io.Reader, er
 		R: r,
 		SegmentDecrypter: aesCTRHMACSegmentDecrypter{
 			blockCipher:    blockCipher,
-			mac:            hmac.New(subtle.GetHashFunc(a.tagAlg), hmacKey),
+			mac:            hmac.New(hashFunc, hmacKey),
 			tagSizeInBytes: a.tagSizeInBytes,
 		},
 		NonceSize:                    AESCTRHMACNonceSizeInBytes,
