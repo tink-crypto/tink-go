@@ -22,7 +22,11 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/outputprefix"
 	internalcompmldsa "github.com/tink-crypto/tink-go/v2/internal/signature/compositemldsa"
 	"github.com/tink-crypto/tink-go/v2/key"
+	"github.com/tink-crypto/tink-go/v2/signature/ecdsa"
+	"github.com/tink-crypto/tink-go/v2/signature/ed25519"
 	"github.com/tink-crypto/tink-go/v2/signature/mldsa"
+	"github.com/tink-crypto/tink-go/v2/signature/rsassapkcs1"
+	"github.com/tink-crypto/tink-go/v2/signature/rsassapss"
 )
 
 const (
@@ -124,16 +128,31 @@ var supportedParameterSets = map[mlDSAAndClassicalInstance]struct{}{
 	{RSA4096PSS, MLDSA87}: struct{}{},
 }
 
+func validateParameters(p *Parameters) error {
+	if p == nil {
+		return fmt.Errorf("parameters must not be nil")
+	}
+	if p.variant != VariantTink && p.variant != VariantNoPrefix {
+		return fmt.Errorf("unsupported variant: %v", p.variant)
+	}
+	key := mlDSAAndClassicalInstance{p.classicalAlgorithm, p.mlDSAInstance}
+	if _, supported := supportedParameterSets[key]; !supported {
+		return fmt.Errorf("unsupported parameter combination: {ClassicalAlgorithm: %v, MLDSAInstance: %v}", p.classicalAlgorithm, p.mlDSAInstance)
+	}
+	return nil
+}
+
 // NewParameters creates a new Parameters.
 func NewParameters(classicalAlgorithm ClassicalAlgorithm, mlDSAInstance MLDSAInstance, variant Variant) (*Parameters, error) {
-	if variant == VariantUnknown {
-		return nil, fmt.Errorf("variant must be specified")
+	p := &Parameters{
+		classicalAlgorithm: classicalAlgorithm,
+		mlDSAInstance:      mlDSAInstance,
+		variant:            variant,
 	}
-	key := mlDSAAndClassicalInstance{classicalAlgorithm, mlDSAInstance}
-	if _, supported := supportedParameterSets[key]; !supported {
-		return nil, fmt.Errorf("unsupported parameter combination: {ClassicalAlgorithm: %v, MLDSAInstance: %v}", classicalAlgorithm, mlDSAInstance)
+	if err := validateParameters(p); err != nil {
+		return nil, err
 	}
-	return &Parameters{classicalAlgorithm: classicalAlgorithm, mlDSAInstance: mlDSAInstance, variant: variant}, nil
+	return p, nil
 }
 
 var _ key.Parameters = (*Parameters)(nil)
@@ -186,7 +205,7 @@ func (k *PublicKey) IDRequirement() (uint32, bool) {
 
 // OutputPrefix returns the output prefix of the key.
 func (k *PublicKey) OutputPrefix() []byte {
-	return k.outputPrefix
+	return bytes.Clone(k.outputPrefix)
 }
 
 // ClassicalPublicKey returns the classical public key.
@@ -256,6 +275,46 @@ func parametersForMLDSA(mlDSAInstance MLDSAInstance) (*mldsa.Parameters, error) 
 	return internalcompmldsa.ParametersForMLDSA(internalcompmldsa.MLDSAInstance(mlDSAInstance))
 }
 
+func validateClassicalPublicKey(classicalPublicKey key.Key, alg ClassicalAlgorithm) error {
+	if classicalPublicKey == nil {
+		return fmt.Errorf("classical public key must not be nil")
+	}
+	switch alg {
+	case Ed25519:
+		k, ok := classicalPublicKey.(*ed25519.PublicKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical public key has type %T, want *ed25519.PublicKey", classicalPublicKey)
+		}
+	case ECDSAP256, ECDSAP384, ECDSAP521:
+		k, ok := classicalPublicKey.(*ecdsa.PublicKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical public key has type %T, want *ecdsa.PublicKey", classicalPublicKey)
+		}
+		if params, ok := k.Parameters().(*ecdsa.Parameters); !ok || params == nil {
+			return fmt.Errorf("classical public key has nil parameters")
+		}
+	case RSA3072PSS, RSA4096PSS:
+		k, ok := classicalPublicKey.(*rsassapss.PublicKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical public key has type %T, want *rsassapss.PublicKey", classicalPublicKey)
+		}
+		if params, ok := k.Parameters().(*rsassapss.Parameters); !ok || params == nil {
+			return fmt.Errorf("classical public key has nil parameters")
+		}
+	case RSA3072PKCS1, RSA4096PKCS1:
+		k, ok := classicalPublicKey.(*rsassapkcs1.PublicKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical public key has type %T, want *rsassapkcs1.PublicKey", classicalPublicKey)
+		}
+		if params, ok := k.Parameters().(*rsassapkcs1.Parameters); !ok || params == nil {
+			return fmt.Errorf("classical public key has nil parameters")
+		}
+	default:
+		return fmt.Errorf("unsupported classical algorithm: %v", alg)
+	}
+	return nil
+}
+
 // NewPublicKey creates a new composite ML-DSA public key.
 // The provided classical public key needs to be of one of the following concrete types:
 //
@@ -264,6 +323,22 @@ func parametersForMLDSA(mlDSAInstance MLDSAInstance) (*mldsa.Parameters, error) 
 // - rsassapss.PublicKey: in this case, modulus should be 3072 or 4096 bits and the public exponent must be 65537.
 // - rsassapkcs1.PublicKey: in this case, modulus should be 3072 or 4096 bits and the public exponent must be 65537.
 func NewPublicKey(mlDSAPublicKey *mldsa.PublicKey, classicalPublicKey key.Key, idRequirement uint32, parameters *Parameters) (*PublicKey, error) {
+	if err := validateParameters(parameters); err != nil {
+		return nil, err
+	}
+	if !parameters.HasIDRequirement() && idRequirement != 0 {
+		return nil, fmt.Errorf("idRequirement must be zero if parameters doesn't have an ID requirement")
+	}
+	if mlDSAPublicKey == nil {
+		return nil, fmt.Errorf("ML-DSA public key must not be nil")
+	}
+	if mlDSAParams, ok := mlDSAPublicKey.Parameters().(*mldsa.Parameters); !ok || mlDSAParams == nil {
+		return nil, fmt.Errorf("ML-DSA public key has nil parameters")
+	}
+	if err := validateClassicalPublicKey(classicalPublicKey, parameters.ClassicalAlgorithm()); err != nil {
+		return nil, err
+	}
+
 	expectedClassicalParams, err := parametersForClassicalAlgorithm(parameters.ClassicalAlgorithm())
 	if err != nil {
 		return nil, err
@@ -340,6 +415,37 @@ func (k *PrivateKey) Equal(other key.Key) bool {
 		k.classicalPrivateKey.Equal(that.classicalPrivateKey)
 }
 
+func validateClassicalPrivateKey(classicalPrivateKey key.Key, alg ClassicalAlgorithm) error {
+	if classicalPrivateKey == nil {
+		return fmt.Errorf("classical private key must not be nil")
+	}
+	switch alg {
+	case Ed25519:
+		k, ok := classicalPrivateKey.(*ed25519.PrivateKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical private key has type %T, want *ed25519.PrivateKey", classicalPrivateKey)
+		}
+	case ECDSAP256, ECDSAP384, ECDSAP521:
+		k, ok := classicalPrivateKey.(*ecdsa.PrivateKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical private key has type %T, want *ecdsa.PrivateKey", classicalPrivateKey)
+		}
+	case RSA3072PSS, RSA4096PSS:
+		k, ok := classicalPrivateKey.(*rsassapss.PrivateKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical private key has type %T, want *rsassapss.PrivateKey", classicalPrivateKey)
+		}
+	case RSA3072PKCS1, RSA4096PKCS1:
+		k, ok := classicalPrivateKey.(*rsassapkcs1.PrivateKey)
+		if !ok || k == nil {
+			return fmt.Errorf("classical private key has type %T, want *rsassapkcs1.PrivateKey", classicalPrivateKey)
+		}
+	default:
+		return fmt.Errorf("unsupported classical algorithm: %v", alg)
+	}
+	return nil
+}
+
 // NewPrivateKey creates a new composite ML-DSA private key.
 // The provided classical private key needs to be of one of the following concrete types:
 //
@@ -348,8 +454,27 @@ func (k *PrivateKey) Equal(other key.Key) bool {
 // - rsassapss.PrivateKey: in this case, modulus should be 3072 or 4096 bits.
 // - rsassapkcs1.PrivateKey: in this case, modulus should be 4096 bits.
 func NewPrivateKey(mlDSAPrivateKey *mldsa.PrivateKey, classicalPrivateKey key.Key, idRequirement uint32, parameters *Parameters) (*PrivateKey, error) {
-	// The implementation of PublicKey() never fails in the case of ML-DSA, so we don't need to handle the error.
-	mlDSAPublicKey, _ := mlDSAPrivateKey.PublicKey()
+	if err := validateParameters(parameters); err != nil {
+		return nil, err
+	}
+	if !parameters.HasIDRequirement() && idRequirement != 0 {
+		return nil, fmt.Errorf("idRequirement must be zero if parameters doesn't have an ID requirement")
+	}
+	if mlDSAPrivateKey == nil {
+		return nil, fmt.Errorf("ML-DSA private key must not be nil")
+	}
+	if err := validateClassicalPrivateKey(classicalPrivateKey, parameters.ClassicalAlgorithm()); err != nil {
+		return nil, err
+	}
+
+	mlDSAPublicKey, err := mlDSAPrivateKey.PublicKey()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get public key from ML-DSA private key: %v", err)
+	}
+	mlDSAPubKey, ok := mlDSAPublicKey.(*mldsa.PublicKey)
+	if !ok || mlDSAPubKey == nil {
+		return nil, fmt.Errorf("ML-DSA private key returned invalid public key")
+	}
 
 	classicalPrivPubKeyExposed, ok := classicalPrivateKey.(interface {
 		PublicKey() (key.Key, error)
@@ -362,7 +487,7 @@ func NewPrivateKey(mlDSAPrivateKey *mldsa.PrivateKey, classicalPrivateKey key.Ke
 		return nil, fmt.Errorf("failed to get public key from classical private key: %v", err)
 	}
 
-	publicKey, err := NewPublicKey(mlDSAPublicKey.(*mldsa.PublicKey), classicalPubKey, idRequirement, parameters)
+	publicKey, err := NewPublicKey(mlDSAPubKey, classicalPubKey, idRequirement, parameters)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create composite public key: %v", err)
 	}
@@ -378,6 +503,12 @@ func createPrivateKey(p key.Parameters, idRequirement uint32) (key.Key, error) {
 	params, ok := p.(*Parameters)
 	if !ok {
 		return nil, fmt.Errorf("invalid parameters type: %T", p)
+	}
+	if err := validateParameters(params); err != nil {
+		return nil, err
+	}
+	if !params.HasIDRequirement() && idRequirement != 0 {
+		return nil, fmt.Errorf("idRequirement must be zero if parameters doesn't have an ID requirement")
 	}
 
 	mlDSAParams, err := parametersForMLDSA(params.MLDSAInstance())
