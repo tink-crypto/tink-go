@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/tink-crypto/tink-go/v2/internal/keygenregistry"
 	"github.com/tink-crypto/tink-go/v2/internal/outputprefix"
 	internalcompmldsa "github.com/tink-crypto/tink-go/v2/internal/signature/compositemldsa"
 	compmldsatestvectors "github.com/tink-crypto/tink-go/v2/internal/signature/compositemldsa/testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/tink-crypto/tink-go/v2/signature/compositemldsa"
 	"github.com/tink-crypto/tink-go/v2/signature/ecdsa"
 	"github.com/tink-crypto/tink-go/v2/signature/ed25519"
+	"github.com/tink-crypto/tink-go/v2/signature/mldsa"
 	"github.com/tink-crypto/tink-go/v2/signature/rsassapkcs1"
 	"github.com/tink-crypto/tink-go/v2/signature/rsassapss"
 )
@@ -64,6 +66,7 @@ func TestNewParametersUnsupported(t *testing.T) {
 		{compositemldsa.UnknownAlgorithm, compositemldsa.MLDSA65, compositemldsa.VariantTink},
 		{compositemldsa.Ed25519, compositemldsa.UnknownInstance, compositemldsa.VariantTink},
 		{compositemldsa.Ed25519, compositemldsa.MLDSA65, compositemldsa.VariantUnknown},
+		{compositemldsa.Ed25519, compositemldsa.MLDSA65, compositemldsa.Variant(99)},
 		// MLDSA44 unsupported
 		{compositemldsa.ECDSAP384, compositemldsa.MLDSA44, compositemldsa.VariantTink},
 		{compositemldsa.ECDSAP521, compositemldsa.MLDSA44, compositemldsa.VariantTink},
@@ -152,15 +155,18 @@ func TestNewPublicKeySuccess(t *testing.T) {
 			// We don't need the private keys for this test.
 			_, mlDsaPubKey := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSAInstance(instance))
 			_, classicalPubKey := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm), tc.ClassicalParams)
-			const keyID = uint32(0x12345678)
+			var keyID uint32
+			if params.HasIDRequirement() {
+				keyID = 0x12345678
+			}
 			pubKey, err := compositemldsa.NewPublicKey(mlDsaPubKey, classicalPubKey, keyID, params)
 			if err != nil {
-				t.Errorf("compositemldsa.NewPublicKey(%v, %v, %v, %v) err = %v, want nil", mlDsaPubKey, classicalPubKey, keyID, params, err)
+				t.Fatalf("compositemldsa.NewPublicKey(%v, %v, %v, %v) err = %v, want nil", mlDsaPubKey, classicalPubKey, keyID, params, err)
 			}
 			if !pubKey.Parameters().Equal(params) {
 				t.Errorf("pubKey.Parameters() = %v, want %v", pubKey.Parameters(), params)
 			}
-			if gotID, gotOK := pubKey.IDRequirement(); gotOK != params.HasIDRequirement() || (gotOK && gotID != keyID) {
+			if gotID, gotOK := pubKey.IDRequirement(); gotOK != params.HasIDRequirement() || gotID != keyID {
 				t.Errorf("pubKey.IDRequirement() = %v, %v, want %v, %v", gotID, gotOK, keyID, params.HasIDRequirement())
 			}
 			if !pubKey.ClassicalPublicKey().Equal(classicalPubKey) {
@@ -193,7 +199,10 @@ func TestNewPublicKeyEquals(t *testing.T) {
 			}
 			_, mlDsaPubKey := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSAInstance(instance))
 			_, classicalPubKey := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm), tc.ClassicalParams)
-			keyID := uint32(0x12345678)
+			var keyID uint32
+			if params.HasIDRequirement() {
+				keyID = 0x12345678
+			}
 			pubKey, err := compositemldsa.NewPublicKey(mlDsaPubKey, classicalPubKey, keyID, params)
 			if err != nil {
 				t.Fatalf("compositemldsa.NewPublicKey(%v, %v, %v, %v) err = %v, want nil", mlDsaPubKey, classicalPubKey, keyID, params, err)
@@ -322,7 +331,10 @@ func TestNewPrivateKeySuccess(t *testing.T) {
 			}
 			mldsaPrivKey, _ := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSAInstance(instance))
 			classicalPrivKey, _ := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm), tc.ClassicalParams)
-			keyID := uint32(0x12345678)
+			var keyID uint32
+			if params.HasIDRequirement() {
+				keyID = 0x12345678
+			}
 			privKey, err := compositemldsa.NewPrivateKey(mldsaPrivKey, classicalPrivKey, keyID, params)
 			if err != nil {
 				t.Fatalf("compositemldsa.NewPrivateKey(%v, %v, %v, %v) err = %v, want nil", mldsaPrivKey, classicalPrivKey, keyID, params, err)
@@ -330,7 +342,7 @@ func TestNewPrivateKeySuccess(t *testing.T) {
 			if !privKey.Parameters().Equal(params) {
 				t.Errorf("%v, %v, %v: privKey.Parameters() = %v, want %v", tc.ClassicalAlgorithm, tc.Instance, tc.Variant, privKey.Parameters(), params)
 			}
-			if gotID, gotOK := privKey.IDRequirement(); gotOK != params.HasIDRequirement() || (gotOK && gotID != keyID) {
+			if gotID, gotOK := privKey.IDRequirement(); gotOK != params.HasIDRequirement() || gotID != keyID {
 				t.Errorf("privKey.IDRequirement() = %v, %v, want %v, %v", gotID, gotOK, keyID, params.HasIDRequirement())
 			}
 			var expectedOutputPrefix []byte
@@ -363,7 +375,10 @@ func TestPrivateKeyEqual(t *testing.T) {
 			}
 			mldsaPrivKey, _ := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSAInstance(instance))
 			classicalPrivKey, _ := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm), tc.ClassicalParams)
-			keyID := uint32(0x12345678)
+			var keyID uint32
+			if params.HasIDRequirement() {
+				keyID = 0x12345678
+			}
 			privKey, err := compositemldsa.NewPrivateKey(mldsaPrivKey, classicalPrivKey, keyID, params)
 			if err != nil {
 				t.Fatalf("compositemldsa.NewPrivateKey(%v, %v, %v, %v) err = %v, want nil", mldsaPrivKey, classicalPrivKey, keyID, params, err)
@@ -399,11 +414,407 @@ func TestNewPrivateKeyFailsOnMistypedClassicalKey(t *testing.T) {
 			}
 			mldsaPrivKey, _ := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSAInstance(instance))
 			_, classicalPubKey := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm), tc.ClassicalParams)
-			const keyID = uint32(0x12345678)
+			var keyID uint32
+			if params.HasIDRequirement() {
+				keyID = 0x12345678
+			}
 			if _, err = compositemldsa.NewPrivateKey(mldsaPrivKey, classicalPubKey, keyID, params); err == nil {
 				t.Errorf("compositemldsa.NewPrivateKey(%v, %v, %v, %v) err = nil, want error", mldsaPrivKey, classicalPubKey, keyID, params)
 			}
 		})
+	}
+}
+
+type fakeClassicalKey struct {
+	params key.Parameters
+	pubKey key.Key
+}
+
+func (f *fakeClassicalKey) Parameters() key.Parameters    { return f.params }
+func (f *fakeClassicalKey) IDRequirement() (uint32, bool) { return 0, false }
+func (f *fakeClassicalKey) Equal(other key.Key) bool      { return f == other }
+func (f *fakeClassicalKey) PublicKey() (key.Key, error)   { return f.pubKey, nil }
+
+func TestNewPublicKeyFailsOnClassicalPrivateKey(t *testing.T) {
+	for _, tc := range compmldsatestvectors.TestCasesSupportedParameters(t) {
+		classicalAlgorithm := compositemldsa.ClassicalAlgorithm(tc.ClassicalAlgorithm)
+		instance := compositemldsa.MLDSAInstance(tc.Instance)
+		variant := compositemldsa.Variant(tc.Variant)
+		testName := fmt.Sprintf("%v-%v-%v", classicalAlgorithm, instance, variant)
+		t.Run(testName, func(t *testing.T) {
+			params, err := compositemldsa.NewParameters(classicalAlgorithm, instance, variant)
+			if err != nil {
+				t.Fatalf("compositemldsa.NewParameters(%v, %v, %v) err = %v, want nil", classicalAlgorithm, instance, variant, err)
+			}
+			mlDSAPubKey, _ := compmldsatestvectors.CreatePublicKeyDeterministic(t, internalcompmldsa.MLDSAInstance(instance), internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm))
+			_, classicalPrivKey := compmldsatestvectors.CreatePrivateKeyDeterministic(t, internalcompmldsa.MLDSAInstance(instance), internalcompmldsa.ClassicalAlgorithm(classicalAlgorithm))
+			var keyID uint32
+			if params.HasIDRequirement() {
+				keyID = 0x12345678
+			}
+			if _, err := compositemldsa.NewPublicKey(mlDSAPubKey, classicalPrivKey, keyID, params); err == nil {
+				t.Errorf("compositemldsa.NewPublicKey() accepted classical private key of type %T, want error", classicalPrivKey)
+			}
+		})
+	}
+}
+
+func TestNewPublicKeyInvalidInputs(t *testing.T) {
+	tinkParams, err := compositemldsa.NewParameters(compositemldsa.Ed25519, compositemldsa.MLDSA44, compositemldsa.VariantTink)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	noPrefixParams, err := compositemldsa.NewParameters(compositemldsa.Ed25519, compositemldsa.MLDSA44, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	ecdsaParams, err := compositemldsa.NewParameters(compositemldsa.ECDSAP256, compositemldsa.MLDSA44, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	rsaPSSParams, err := compositemldsa.NewParameters(compositemldsa.RSA3072PSS, compositemldsa.MLDSA65, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	rsaPKCS1Params, err := compositemldsa.NewParameters(compositemldsa.RSA3072PKCS1, compositemldsa.MLDSA65, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+
+	_, mlDSA44PubKey := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSA44)
+	_, mlDSA65PubKey := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSA65)
+	_, ed25519PubKey := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.Ed25519, mustNewED25519Parameters(t))
+
+	tests := []struct {
+		name               string
+		mlDSAPublicKey     *mldsa.PublicKey
+		classicalPublicKey key.Key
+		idRequirement      uint32
+		params             *compositemldsa.Parameters
+	}{
+		{
+			name:               "VariantNoPrefix with non-zero idRequirement",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: ed25519PubKey,
+			idRequirement:      0x12345678,
+			params:             noPrefixParams,
+		},
+		{
+			name:               "nil parameters",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: ed25519PubKey,
+			idRequirement:      0,
+			params:             nil,
+		},
+		{
+			name:               "zero-value parameters",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: ed25519PubKey,
+			idRequirement:      0,
+			params:             &compositemldsa.Parameters{},
+		},
+		{
+			name:               "nil ML-DSA public key",
+			mlDSAPublicKey:     nil,
+			classicalPublicKey: ed25519PubKey,
+			idRequirement:      0x12345678,
+			params:             tinkParams,
+		},
+		{
+			name:               "zero-value ML-DSA public key",
+			mlDSAPublicKey:     &mldsa.PublicKey{},
+			classicalPublicKey: ed25519PubKey,
+			idRequirement:      0x12345678,
+			params:             tinkParams,
+		},
+		{
+			name:               "nil classical public key",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: nil,
+			idRequirement:      0x12345678,
+			params:             tinkParams,
+		},
+		{
+			name:               "typed nil Ed25519 public key",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: (*ed25519.PublicKey)(nil),
+			idRequirement:      0,
+			params:             noPrefixParams,
+		},
+		{
+			name:               "zero-value Ed25519 public key",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: &ed25519.PublicKey{},
+			idRequirement:      0,
+			params:             noPrefixParams,
+		},
+		{
+			name:               "typed nil ECDSA public key",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: (*ecdsa.PublicKey)(nil),
+			idRequirement:      0,
+			params:             ecdsaParams,
+		},
+		{
+			name:               "zero-value ECDSA public key",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: &ecdsa.PublicKey{},
+			idRequirement:      0,
+			params:             ecdsaParams,
+		},
+		{
+			name:               "typed nil RSA-PSS public key",
+			mlDSAPublicKey:     mlDSA65PubKey,
+			classicalPublicKey: (*rsassapss.PublicKey)(nil),
+			idRequirement:      0,
+			params:             rsaPSSParams,
+		},
+		{
+			name:               "zero-value RSA-PSS public key",
+			mlDSAPublicKey:     mlDSA65PubKey,
+			classicalPublicKey: &rsassapss.PublicKey{},
+			idRequirement:      0,
+			params:             rsaPSSParams,
+		},
+		{
+			name:               "typed nil RSA-PKCS1 public key",
+			mlDSAPublicKey:     mlDSA65PubKey,
+			classicalPublicKey: (*rsassapkcs1.PublicKey)(nil),
+			idRequirement:      0,
+			params:             rsaPKCS1Params,
+		},
+		{
+			name:               "zero-value RSA-PKCS1 public key",
+			mlDSAPublicKey:     mlDSA65PubKey,
+			classicalPublicKey: &rsassapkcs1.PublicKey{},
+			idRequirement:      0,
+			params:             rsaPKCS1Params,
+		},
+		{
+			name:               "fake classical key with matching parameters",
+			mlDSAPublicKey:     mlDSA44PubKey,
+			classicalPublicKey: &fakeClassicalKey{params: mustNewED25519Parameters(t)},
+			idRequirement:      0,
+			params:             noPrefixParams,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := compositemldsa.NewPublicKey(tc.mlDSAPublicKey, tc.classicalPublicKey, tc.idRequirement, tc.params); err == nil {
+				t.Errorf("compositemldsa.NewPublicKey() err = nil, want error")
+			}
+		})
+	}
+}
+
+func TestNewPrivateKeyInvalidInputs(t *testing.T) {
+	tinkParams, err := compositemldsa.NewParameters(compositemldsa.Ed25519, compositemldsa.MLDSA44, compositemldsa.VariantTink)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	noPrefixParams, err := compositemldsa.NewParameters(compositemldsa.Ed25519, compositemldsa.MLDSA44, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	ecdsaParams, err := compositemldsa.NewParameters(compositemldsa.ECDSAP256, compositemldsa.MLDSA44, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	rsaPSSParams, err := compositemldsa.NewParameters(compositemldsa.RSA3072PSS, compositemldsa.MLDSA65, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	rsaPKCS1Params, err := compositemldsa.NewParameters(compositemldsa.RSA3072PKCS1, compositemldsa.MLDSA65, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+
+	mlDSA44PrivKey, _ := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSA44)
+	mlDSA65PrivKey, _ := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSA65)
+	ed25519PrivKey, ed25519PubKey := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.Ed25519, mustNewED25519Parameters(t))
+
+	tests := []struct {
+		name                string
+		mlDSAPrivateKey     *mldsa.PrivateKey
+		classicalPrivateKey key.Key
+		idRequirement       uint32
+		params              *compositemldsa.Parameters
+	}{
+		{
+			name:                "VariantNoPrefix with non-zero idRequirement",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: ed25519PrivKey,
+			idRequirement:       0x12345678,
+			params:              noPrefixParams,
+		},
+		{
+			name:                "nil parameters",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: ed25519PrivKey,
+			idRequirement:       0,
+			params:              nil,
+		},
+		{
+			name:                "zero-value parameters",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: ed25519PrivKey,
+			idRequirement:       0,
+			params:              &compositemldsa.Parameters{},
+		},
+		{
+			name:                "nil ML-DSA private key",
+			mlDSAPrivateKey:     nil,
+			classicalPrivateKey: ed25519PrivKey,
+			idRequirement:       0x12345678,
+			params:              tinkParams,
+		},
+		{
+			name:                "zero-value ML-DSA private key",
+			mlDSAPrivateKey:     &mldsa.PrivateKey{},
+			classicalPrivateKey: ed25519PrivKey,
+			idRequirement:       0x12345678,
+			params:              tinkParams,
+		},
+		{
+			name:                "nil classical private key",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: nil,
+			idRequirement:       0x12345678,
+			params:              tinkParams,
+		},
+		{
+			name:                "typed nil Ed25519 private key",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: (*ed25519.PrivateKey)(nil),
+			idRequirement:       0,
+			params:              noPrefixParams,
+		},
+		{
+			name:                "zero-value Ed25519 private key",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: &ed25519.PrivateKey{},
+			idRequirement:       0,
+			params:              noPrefixParams,
+		},
+		{
+			name:                "typed nil ECDSA private key",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: (*ecdsa.PrivateKey)(nil),
+			idRequirement:       0,
+			params:              ecdsaParams,
+		},
+		{
+			name:                "zero-value ECDSA private key",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: &ecdsa.PrivateKey{},
+			idRequirement:       0,
+			params:              ecdsaParams,
+		},
+		{
+			name:                "typed nil RSA-PSS private key",
+			mlDSAPrivateKey:     mlDSA65PrivKey,
+			classicalPrivateKey: (*rsassapss.PrivateKey)(nil),
+			idRequirement:       0,
+			params:              rsaPSSParams,
+		},
+		{
+			name:                "zero-value RSA-PSS private key",
+			mlDSAPrivateKey:     mlDSA65PrivKey,
+			classicalPrivateKey: &rsassapss.PrivateKey{},
+			idRequirement:       0,
+			params:              rsaPSSParams,
+		},
+		{
+			name:                "typed nil RSA-PKCS1 private key",
+			mlDSAPrivateKey:     mlDSA65PrivKey,
+			classicalPrivateKey: (*rsassapkcs1.PrivateKey)(nil),
+			idRequirement:       0,
+			params:              rsaPKCS1Params,
+		},
+		{
+			name:                "zero-value RSA-PKCS1 private key",
+			mlDSAPrivateKey:     mlDSA65PrivKey,
+			classicalPrivateKey: &rsassapkcs1.PrivateKey{},
+			idRequirement:       0,
+			params:              rsaPKCS1Params,
+		},
+		{
+			name:                "fake classical private key returning valid public key",
+			mlDSAPrivateKey:     mlDSA44PrivKey,
+			classicalPrivateKey: &fakeClassicalKey{params: mustNewED25519Parameters(t), pubKey: ed25519PubKey},
+			idRequirement:       0,
+			params:              noPrefixParams,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := compositemldsa.NewPrivateKey(tc.mlDSAPrivateKey, tc.classicalPrivateKey, tc.idRequirement, tc.params); err == nil {
+				t.Errorf("compositemldsa.NewPrivateKey() err = nil, want error")
+			}
+		})
+	}
+}
+
+func TestKeyCreatorInvalidInputs(t *testing.T) {
+	noPrefixParams, err := compositemldsa.NewParameters(compositemldsa.RSA4096PSS, compositemldsa.MLDSA87, compositemldsa.VariantNoPrefix)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+
+	tests := []struct {
+		name          string
+		params        key.Parameters
+		idRequirement uint32
+	}{
+		{
+			name:          "VariantNoPrefix with non-zero idRequirement",
+			params:        noPrefixParams,
+			idRequirement: 0x12345678,
+		},
+		{
+			name:          "typed nil parameters",
+			params:        (*compositemldsa.Parameters)(nil),
+			idRequirement: 0,
+		},
+		{
+			name:          "zero-value parameters",
+			params:        &compositemldsa.Parameters{},
+			idRequirement: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := keygenregistry.CreateKey(tc.params, tc.idRequirement); err == nil {
+				t.Errorf("keygenregistry.CreateKey(%v, %#x) err = nil, want error", tc.params, tc.idRequirement)
+			}
+		})
+	}
+}
+
+func TestPublicKeyOutputPrefixImmutable(t *testing.T) {
+	params, err := compositemldsa.NewParameters(compositemldsa.Ed25519, compositemldsa.MLDSA44, compositemldsa.VariantTink)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewParameters() err = %v, want nil", err)
+	}
+	_, mlDSAPubKey := compmldsatestvectors.GenerateMLDSAKeyPair(t, internalcompmldsa.MLDSA44)
+	_, ed25519PubKey := compmldsatestvectors.GenerateClassicalKeyPair(t, internalcompmldsa.Ed25519, mustNewED25519Parameters(t))
+	const keyID = uint32(0x12345678)
+	pubKey, err := compositemldsa.NewPublicKey(mlDSAPubKey, ed25519PubKey, keyID, params)
+	if err != nil {
+		t.Fatalf("compositemldsa.NewPublicKey() err = %v, want nil", err)
+	}
+
+	want := outputprefix.Tink(keyID)
+	got := pubKey.OutputPrefix()
+	if !bytes.Equal(got, want) {
+		t.Fatalf("pubKey.OutputPrefix() = %x, want %x", got, want)
+	}
+	got[0] ^= 0xff
+	if after := pubKey.OutputPrefix(); !bytes.Equal(after, want) {
+		t.Errorf("pubKey.OutputPrefix() after mutating caller slice = %x, want %x", after, want)
 	}
 }
 
