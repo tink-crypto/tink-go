@@ -18,7 +18,6 @@ import (
 	"fmt"
 
 	"github.com/tink-crypto/tink-go/v2/internal/mac/aescmac"
-
 	// Placeholder for internal crypto/cipher allowlist, please ignore.
 	// Placeholder for internal crypto/subtle allowlist, please ignore.
 )
@@ -54,8 +53,13 @@ func ValidateAESCMACPRFParams(keySize uint32) error {
 // The timing of this function will only depend on len(data), and not leak any
 // additional information about the key or the data.
 func (a AESCMACPRF) ComputePRF(data []byte, outputLength uint32) ([]byte, error) {
+	if a.cmac == nil {
+		return nil, fmt.Errorf("aescmacprf: uninitialized AESCMACPRF")
+	}
 	if outputLength > aescmac.BlockSize {
 		return nil, fmt.Errorf("aescmacprf: invalid output length %d, want between 0 and %d", outputLength, aescmac.BlockSize)
 	}
-	return a.cmac.Compute(data)[:outputLength], nil
+	tag := a.cmac.Compute(data)
+	clear(tag[outputLength:])
+	return tag[:outputLength:outputLength], nil
 }

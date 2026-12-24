@@ -18,7 +18,10 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"math"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/internal/testing/wycheproof"
@@ -256,5 +259,183 @@ func TestValidateHKDFPRFParams(t *testing.T) {
 	}
 	if err := subtle.ValidateHKDFPRFParams("SHA1", 32, []byte{}); err == nil {
 		t.Errorf("Weak hash function not detected for HKDF PRF params")
+	}
+}
+
+func TestHKDFPRFExcessiveOutputLength(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	data := []byte("input")
+
+	for _, tc := range []struct {
+		hash       string
+		digestSize uint32
+	}{
+		{hash: "SHA1", digestSize: 20},
+		{hash: "SHA224", digestSize: 28},
+		{hash: "SHA256", digestSize: 32},
+		{hash: "SHA384", digestSize: 48},
+		{hash: "SHA512", digestSize: 64},
+	} {
+		t.Run(tc.hash, func(t *testing.T) {
+			p, err := subtle.NewHKDFPRF(tc.hash, key, []byte("salt"))
+			if err != nil {
+				t.Fatalf("subtle.NewHKDFPRF(%q) err = %v, want nil", tc.hash, err)
+			}
+
+			maxLen := 255 * tc.digestSize
+			out, err := p.ComputePRF(data, maxLen)
+			if err != nil {
+				t.Fatalf("p.ComputePRF(data, %d) err = %v, want nil", maxLen, err)
+			}
+			if uint32(len(out)) != maxLen || uint32(cap(out)) != maxLen {
+				t.Errorf("p.ComputePRF(data, %d) len=%d cap=%d, want both %d", maxLen, len(out), cap(out), maxLen)
+			}
+
+			// Verify out-of-bounds lengths fail before allocating outputLength bytes.
+			const largeInvalidLen = uint32(64 << 20) // 64 MiB
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			if _, err := p.ComputePRF(data, largeInvalidLen); err == nil {
+				t.Fatalf("p.ComputePRF(data, %d) err = nil, want non-nil", largeInvalidLen)
+			}
+			runtime.ReadMemStats(&after)
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= 1<<20 {
+				t.Fatalf("p.ComputePRF(data, %d) allocated %d bytes before rejecting invalid length, want < 1 MiB", largeInvalidLen, allocated)
+			}
+
+			for _, outLen := range []uint32{maxLen + 1, math.MaxInt32, uint32(math.MaxInt32) + 1, math.MaxUint32} {
+				if _, err := p.ComputePRF(data, outLen); err == nil {
+					t.Errorf("p.ComputePRF(data, %d) err = nil, want non-nil", outLen)
+				}
+			}
+		})
+	}
+}
+
+func TestHKDFPRFKeyAndSaltImmutability(t *testing.T) {
+	data := []byte("input")
+
+	t.Run("key_mutation", func(t *testing.T) {
+		key := bytes.Repeat([]byte{0x42}, 32)
+		salt := []byte("original-salt-value")
+		p, err := subtle.NewHKDFPRF("SHA256", key, salt)
+		if err != nil {
+			t.Fatalf("subtle.NewHKDFPRF() err = %v, want nil", err)
+		}
+		want, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() err = %v, want nil", err)
+		}
+
+		clear(key)
+
+		got, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() after clearing key err = %v, want nil", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("p.ComputePRF() changed after caller cleared key: got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("salt_mutation", func(t *testing.T) {
+		key := bytes.Repeat([]byte{0x42}, 32)
+		salt := []byte("original-salt-value")
+		p, err := subtle.NewHKDFPRF("SHA256", key, salt)
+		if err != nil {
+			t.Fatalf("subtle.NewHKDFPRF() err = %v, want nil", err)
+		}
+		want, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() err = %v, want nil", err)
+		}
+
+		clear(salt)
+
+		got, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() after clearing salt err = %v, want nil", err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("p.ComputePRF() changed after caller cleared salt: got %x, want %x", got, want)
+		}
+	})
+
+	t.Run("concurrent_caller_mutation", func(t *testing.T) {
+		key := bytes.Repeat([]byte{0x42}, 32)
+		salt := []byte("original-salt-value")
+		p, err := subtle.NewHKDFPRF("SHA256", key, salt)
+		if err != nil {
+			t.Fatalf("subtle.NewHKDFPRF() err = %v, want nil", err)
+		}
+		want, err := p.ComputePRF(data, 32)
+		if err != nil {
+			t.Fatalf("p.ComputePRF() err = %v, want nil", err)
+		}
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				key[i%len(key)] ^= byte(i + 1)
+				salt[i%len(salt)] ^= byte(i + 1)
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 100; i++ {
+				got, err := p.ComputePRF(data, 32)
+				if err != nil {
+					t.Errorf("p.ComputePRF() err = %v, want nil", err)
+					return
+				}
+				if !bytes.Equal(got, want) {
+					t.Errorf("p.ComputePRF() = %x, want %x", got, want)
+					return
+				}
+			}
+		}()
+		wg.Wait()
+	})
+}
+
+func TestHKDFPRFZeroValueFailsCleanly(t *testing.T) {
+	var zeroVal subtle.HKDFPRF
+	zeroPtr := &subtle.HKDFPRF{}
+	for _, outLen := range []uint32{0, 1, 32, math.MaxUint32} {
+		if _, err := zeroVal.ComputePRF([]byte("input"), outLen); err == nil {
+			t.Errorf("(subtle.HKDFPRF{}).ComputePRF(data, %d) err = nil, want non-nil", outLen)
+		}
+		if _, err := zeroPtr.ComputePRF([]byte("input"), outLen); err == nil {
+			t.Errorf("(&subtle.HKDFPRF{}).ComputePRF(data, %d) err = nil, want non-nil", outLen)
+		}
+	}
+}
+
+func TestHKDFPRFOutputCapacityBounded(t *testing.T) {
+	key := bytes.Repeat([]byte{0x11}, 32)
+	p, err := subtle.NewHKDFPRF("SHA256", key, []byte("salt"))
+	if err != nil {
+		t.Fatalf("subtle.NewHKDFPRF() err = %v, want nil", err)
+	}
+	full, err := p.ComputePRF([]byte("input"), 64)
+	if err != nil {
+		t.Fatalf("p.ComputePRF(data, 64) err = %v, want nil", err)
+	}
+	for _, outLen := range []uint32{0, 1, 16, 32, 64} {
+		out, err := p.ComputePRF([]byte("input"), outLen)
+		if err != nil {
+			t.Fatalf("p.ComputePRF(data, %d) err = %v, want nil", outLen, err)
+		}
+		if uint32(len(out)) != outLen || uint32(cap(out)) != outLen {
+			t.Errorf("p.ComputePRF(data, %d) len=%d cap=%d, want both %d", outLen, len(out), cap(out), outLen)
+		}
+		if !bytes.Equal(out, full[:outLen]) {
+			t.Errorf("p.ComputePRF(data, %d) = %x, want prefix %x", outLen, out, full[:outLen])
+		}
 	}
 }
