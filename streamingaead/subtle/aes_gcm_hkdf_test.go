@@ -15,7 +15,13 @@
 package subtle_test
 
 import (
+	"bytes"
 	"encoding/hex"
+	"errors"
+	"io"
+	"math"
+	"math/bits"
+	"sync"
 	"testing"
 
 	"github.com/tink-crypto/tink-go/v2/streamingaead/subtle"
@@ -308,4 +314,306 @@ func TestAESGCMHKDFModifiedCiphertext(t *testing.T) {
 			}
 		}
 	})
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	return len(p) - 1, nil
+}
+
+func TestAESGCMHKDFInvalidParameters(t *testing.T) {
+	testCases := []struct {
+		name               string
+		mainKey            []byte
+		hkdfAlg            string
+		keySizeInBytes     int
+		segmentSize        int
+		firstSegmentOffset int
+	}{
+		{
+			name:               "mainKey too short",
+			mainKey:            ikm[:15],
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        256,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "mainKey shorter than derived key size",
+			mainKey:            ikm[:16],
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     32,
+			segmentSize:        256,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "invalid key size 24",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     24,
+			segmentSize:        256,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "negative key size",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     -16,
+			segmentSize:        256,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "empty hkdfAlg",
+			mainKey:            ikm,
+			hkdfAlg:            "",
+			keySizeInBytes:     16,
+			segmentSize:        256,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "unsupported hkdfAlg MD5",
+			mainKey:            ikm,
+			hkdfAlg:            "MD5",
+			keySizeInBytes:     16,
+			segmentSize:        256,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "negative firstSegmentOffset -1",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        256,
+			firstSegmentOffset: -1,
+		},
+		{
+			name:               "negative firstSegmentOffset bypassing segment size check",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        20,
+			firstSegmentOffset: -100,
+		},
+		{
+			name:               "negative ciphertextSegmentSize",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        -1,
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "ciphertextSegmentSize at exact overhead boundary for 16-byte key",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        40, // 1 + 16 + 7 + 16
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "ciphertextSegmentSize at exact overhead boundary with offset",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        50, // 10 + 24 + 16
+			firstSegmentOffset: 10,
+		},
+		{
+			name:               "ciphertextSegmentSize at exact overhead boundary for 32-byte key",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     32,
+			segmentSize:        56, // 1 + 32 + 7 + 16
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "firstSegmentOffset overflow near MaxInt",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        256,
+			firstSegmentOffset: math.MaxInt - 10,
+		},
+		{
+			name:               "firstSegmentOffset equal to MaxInt",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        256,
+			firstSegmentOffset: math.MaxInt,
+		},
+		{
+			name:               "ciphertextSegmentSize equal to MaxInt overflows reader buffer size",
+			mainKey:            ikm,
+			hkdfAlg:            "SHA256",
+			keySizeInBytes:     16,
+			segmentSize:        math.MaxInt,
+			firstSegmentOffset: 0,
+		},
+	}
+
+	if bits.UintSize == 64 {
+		v32 := int64(1) << 32
+		oneShl32 := int(v32)
+		testCases = append(testCases,
+			struct {
+				name               string
+				mainKey            []byte
+				hkdfAlg            string
+				keySizeInBytes     int
+				segmentSize        int
+				firstSegmentOffset int
+			}{
+				name:               "negative keySizeInBytes truncating to 16 as uint32",
+				mainKey:            ikm,
+				hkdfAlg:            "SHA256",
+				keySizeInBytes:     -oneShl32 + 16,
+				segmentSize:        256,
+				firstSegmentOffset: 0,
+			},
+			struct {
+				name               string
+				mainKey            []byte
+				hkdfAlg            string
+				keySizeInBytes     int
+				segmentSize        int
+				firstSegmentOffset int
+			}{
+				name:               "negative keySizeInBytes truncating to 32 as uint32",
+				mainKey:            ikm,
+				hkdfAlg:            "SHA256",
+				keySizeInBytes:     -oneShl32 + 32,
+				segmentSize:        256,
+				firstSegmentOffset: 0,
+			},
+		)
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := subtle.NewAESGCMHKDF(tc.mainKey, tc.hkdfAlg, tc.keySizeInBytes, tc.segmentSize, tc.firstSegmentOffset); err == nil {
+				t.Errorf("subtle.NewAESGCMHKDF() err = nil, want error")
+			}
+		})
+	}
+}
+
+func TestAESGCMHKDFMinimumValidSegmentSize(t *testing.T) {
+	testCases := []struct {
+		name               string
+		keySizeInBytes     int
+		segmentSize        int
+		firstSegmentOffset int
+	}{
+		{
+			name:               "16-byte key no offset",
+			keySizeInBytes:     16,
+			segmentSize:        41, // 1 + 16 + 7 + 16 + 1
+			firstSegmentOffset: 0,
+		},
+		{
+			name:               "16-byte key with offset",
+			keySizeInBytes:     16,
+			segmentSize:        51, // 10 + 24 + 16 + 1
+			firstSegmentOffset: 10,
+		},
+		{
+			name:               "32-byte key no offset",
+			keySizeInBytes:     32,
+			segmentSize:        57, // 1 + 32 + 7 + 16 + 1
+			firstSegmentOffset: 0,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cipher, err := subtle.NewAESGCMHKDF(ikm, "SHA256", tc.keySizeInBytes, tc.segmentSize, tc.firstSegmentOffset)
+			if err != nil {
+				t.Fatalf("subtle.NewAESGCMHKDF() err = %v, want nil", err)
+			}
+			pt, ct, err := encrypt(cipher, aad, 64)
+			if err != nil {
+				t.Fatalf("encrypt() err = %v, want nil", err)
+			}
+			if err := decrypt(cipher, aad, pt, ct, 16); err != nil {
+				t.Fatalf("decrypt() err = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestAESGCMHKDFNilAndZeroValueSafety(t *testing.T) {
+	var nilCipher *subtle.AESGCMHKDF
+	if got := nilCipher.HeaderLength(); got != 0 {
+		t.Errorf("nilCipher.HeaderLength() = %d, want 0", got)
+	}
+	if _, err := nilCipher.NewEncryptingWriter(&bytes.Buffer{}, aad); err == nil {
+		t.Error("nilCipher.NewEncryptingWriter() err = nil, want error")
+	}
+	if _, err := nilCipher.NewDecryptingReader(bytes.NewReader(nil), aad); err == nil {
+		t.Error("nilCipher.NewDecryptingReader() err = nil, want error")
+	}
+
+	zeroCipher := &subtle.AESGCMHKDF{}
+	if got := zeroCipher.HeaderLength(); got != 0 {
+		t.Errorf("zeroCipher.HeaderLength() = %d, want 0", got)
+	}
+	if _, err := zeroCipher.NewEncryptingWriter(&bytes.Buffer{}, aad); err == nil {
+		t.Error("zeroCipher.NewEncryptingWriter() err = nil, want error")
+	}
+	if _, err := zeroCipher.NewDecryptingReader(bytes.NewReader(nil), aad); err == nil {
+		t.Error("zeroCipher.NewDecryptingReader() err = nil, want error")
+	}
+
+	validCipher, err := subtle.NewAESGCMHKDF(ikm, "SHA256", 16, 256, 0)
+	if err != nil {
+		t.Fatalf("subtle.NewAESGCMHKDF() err = %v, want nil", err)
+	}
+	if _, err := validCipher.NewEncryptingWriter(nil, aad); err == nil {
+		t.Error("validCipher.NewEncryptingWriter(nil, aad) err = nil, want error")
+	}
+	if _, err := validCipher.NewDecryptingReader(nil, aad); err == nil {
+		t.Error("validCipher.NewDecryptingReader(nil, aad) err = nil, want error")
+	}
+}
+
+func TestAESGCMHKDFShortHeaderWrite(t *testing.T) {
+	cipher, err := subtle.NewAESGCMHKDF(ikm, "SHA256", 16, 256, 0)
+	if err != nil {
+		t.Fatalf("subtle.NewAESGCMHKDF() err = %v, want nil", err)
+	}
+	if _, err := cipher.NewEncryptingWriter(shortWriter{}, aad); !errors.Is(err, io.ErrShortWrite) {
+		t.Errorf("cipher.NewEncryptingWriter(shortWriter{}, aad) err = %v, want io.ErrShortWrite", err)
+	}
+}
+
+func TestAESGCMHKDFKeyImmutabilityAndConcurrency(t *testing.T) {
+	keyCopy := bytes.Clone(ikm)
+	cipher, err := subtle.NewAESGCMHKDF(keyCopy, "SHA256", 32, 256, 0)
+	if err != nil {
+		t.Fatalf("subtle.NewAESGCMHKDF() err = %v, want nil", err)
+	}
+	// Mutating caller's key buffer must not affect the constructed primitive.
+	clear(keyCopy)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			pt, ct, err := encrypt(cipher, aad, 512+idx)
+			if err != nil {
+				t.Errorf("goroutine %d encrypt() err = %v", idx, err)
+				return
+			}
+			if err := decrypt(cipher, aad, pt, ct, 64); err != nil {
+				t.Errorf("goroutine %d decrypt() err = %v", idx, err)
+			}
+		}(i)
+	}
+	wg.Wait()
 }
