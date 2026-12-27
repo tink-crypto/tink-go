@@ -330,6 +330,21 @@ func TestDecodeValidateInvalidHeaderFailures(t *testing.T) {
 			header: "asd.asd",
 		},
 		{
+			tag:    "non-string kid header ignored strategy (number)",
+			header: base64Encode([]byte(`{"alg":"HS256", "kid":123}`)),
+			alg:    "HS256",
+		},
+		{
+			tag:    "non-string kid header ignored strategy (object)",
+			header: base64Encode([]byte(`{"alg":"HS256", "kid":{"a":"b"}}`)),
+			alg:    "HS256",
+		},
+		{
+			tag:    "non-string kid header ignored strategy (null)",
+			header: base64Encode([]byte(`{"alg":"HS256", "kid":null}`)),
+			alg:    "HS256",
+		},
+		{
 			tag:    "invalid UTF16 encoding",
 			header: base64Encode([]byte(`{"alg":"HS256", "typ":"\uD834"}`)),
 		},

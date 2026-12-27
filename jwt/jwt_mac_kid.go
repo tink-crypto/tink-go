@@ -54,6 +54,9 @@ func (jm *macWithKID) ComputeMACAndEncodeWithKID(token *RawJWT, kid *string) (st
 
 // VerifyMACAndDecodeWithKID verifies a MAC in a compact serialized JWT and returns a VerifiedJWT or an error.
 func (jm *macWithKID) VerifyMACAndDecodeWithKID(compact string, verifier *Validator, kid *string) (*VerifiedJWT, error) {
+	if verifier == nil {
+		return nil, fmt.Errorf("validator can't be nil")
+	}
 	tag, content, err := splitSignedCompact(compact)
 	if err != nil {
 		return nil, errJwtVerification

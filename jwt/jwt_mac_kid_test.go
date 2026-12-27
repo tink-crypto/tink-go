@@ -254,3 +254,35 @@ func TestCustomKIDAndTinkPrefixKeyFail(t *testing.T) {
 		t.Errorf("specifying kid when primitive contains kid to ComputeMACAndEncodeWithKID() err = nil, want error")
 	}
 }
+
+type recordingMAC struct {
+	verifyCalls int
+}
+
+func (r *recordingMAC) ComputeMAC(data []byte) ([]byte, error) {
+	return nil, fmt.Errorf("not implemented")
+}
+
+func (r *recordingMAC) VerifyMAC(mac, data []byte) error {
+	r.verifyCalls++
+	return nil
+}
+
+func TestVerifyMACAndDecodeWithKIDNilValidatorRejectsBeforeCrypto(t *testing.T) {
+	rec := &recordingMAC{}
+	m, err := newMACWithKID(rec, "HS256", nil)
+	if err != nil {
+		t.Fatalf("newMACWithKID() err = %v, want nil", err)
+	}
+	token := "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	verified, err := m.VerifyMACAndDecodeWithKID(token, nil, nil)
+	if err == nil {
+		t.Errorf("VerifyMACAndDecodeWithKID(token, nil, nil) err = nil, want error")
+	}
+	if verified != nil {
+		t.Errorf("VerifyMACAndDecodeWithKID(token, nil, nil) verified = %v, want nil", verified)
+	}
+	if rec.verifyCalls != 0 {
+		t.Errorf("VerifyMAC called %d times, want 0", rec.verifyCalls)
+	}
+}

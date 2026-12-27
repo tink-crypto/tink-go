@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	jwtMaxClockSkewMinutes = 10
+	jwtMaxClockSkew = 10 * time.Minute
 )
 
 // ValidatorOpts define validation options for JWT validators.
@@ -36,6 +36,8 @@ type ValidatorOpts struct {
 	AllowMissingExpiration bool
 	ExpectIssuedInThePast  bool
 
+	// ClockSkew is the maximum allowed clock skew for timestamp checks.
+	// Must be in the inclusive range [0, 10*time.Minute].
 	ClockSkew time.Duration
 	FixedNow  time.Time
 
@@ -48,37 +50,58 @@ type Validator struct {
 	opts ValidatorOpts
 }
 
+func cloneStringPtr(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := *s
+	return &v
+}
+
 // NewValidator creates a new Validator.
+//
+// It copies opts and snapshots the expected string values so mutating opts or
+// its referenced strings after construction does not affect the Validator.
 func NewValidator(opts *ValidatorOpts) (*Validator, error) {
 	if opts == nil {
 		return nil, fmt.Errorf("ValidatorOpts can't be nil")
 	}
-	if opts.ExpectedAudiences != nil {
-		if opts.ExpectedAudience != nil {
+	optsCopy := *opts
+	if optsCopy.ExpectedAudiences != nil {
+		if optsCopy.ExpectedAudience != nil {
 			return nil, fmt.Errorf("ExpectedAudiences and ExpectedAudience can't be set at the same time")
 		}
-		opts.ExpectedAudience = opts.ExpectedAudiences
-		opts.ExpectedAudiences = nil
+		optsCopy.ExpectedAudience = optsCopy.ExpectedAudiences
+		optsCopy.ExpectedAudiences = nil
 	}
-	if opts.ExpectedTypeHeader != nil && opts.IgnoreTypeHeader {
+	if optsCopy.ExpectedTypeHeader != nil && optsCopy.IgnoreTypeHeader {
 		return nil, fmt.Errorf("ExpectedTypeHeader and IgnoreTypeHeader cannot be used together")
 	}
-	if opts.ExpectedIssuer != nil && opts.IgnoreIssuer {
+	if optsCopy.ExpectedIssuer != nil && optsCopy.IgnoreIssuer {
 		return nil, fmt.Errorf("ExpectedIssuer and IgnoreIssuer cannot be used together")
 	}
-	if opts.ExpectedAudience != nil && opts.IgnoreAudiences {
+	if optsCopy.ExpectedAudience != nil && optsCopy.IgnoreAudiences {
 		return nil, fmt.Errorf("ExpectedAudience and IgnoreAudience cannot be used together")
 	}
-	if opts.ClockSkew.Minutes() > jwtMaxClockSkewMinutes {
-		return nil, fmt.Errorf("clock skew too large, max is %d minutes", jwtMaxClockSkewMinutes)
+	if optsCopy.ClockSkew < 0 {
+		return nil, fmt.Errorf("clock skew can't be negative")
 	}
+	if optsCopy.ClockSkew > jwtMaxClockSkew {
+		return nil, fmt.Errorf("clock skew too large, max is %v", jwtMaxClockSkew)
+	}
+	optsCopy.ExpectedTypeHeader = cloneStringPtr(optsCopy.ExpectedTypeHeader)
+	optsCopy.ExpectedIssuer = cloneStringPtr(optsCopy.ExpectedIssuer)
+	optsCopy.ExpectedAudience = cloneStringPtr(optsCopy.ExpectedAudience)
 	return &Validator{
-		opts: *opts,
+		opts: optsCopy,
 	}, nil
 }
 
 // Validate validates a rawJWT according to the options provided.
 func (v *Validator) Validate(rawJWT *RawJWT) error {
+	if v == nil {
+		return fmt.Errorf("validator can't be nil")
+	}
 	if rawJWT == nil {
 		return fmt.Errorf("rawJWT can't be nil")
 	}
@@ -184,15 +207,12 @@ func (v *Validator) validateAudiences(rawJWT *RawJWT) error {
 	if err != nil {
 		return err
 	}
-	for i, aud := range audiences {
+	for _, aud := range audiences {
 		if aud == *v.opts.ExpectedAudience {
-			break
-		}
-		if i == len(audiences)-1 {
-			return fmt.Errorf("%s not found", *v.opts.ExpectedAudience)
+			return nil
 		}
 	}
-	return nil
+	return fmt.Errorf("%s not found", *v.opts.ExpectedAudience)
 }
 
 func validateFieldPresence(ignore bool, isPresent bool, isExpected bool) (bool, error) {

@@ -1089,3 +1089,69 @@ func TestNewVerifierWithConfig(t *testing.T) {
 		t.Fatalf("verifier.VerifyAndDecode() err = %v, want nil", err)
 	}
 }
+
+func TestVerifyAndDecodeNilValidatorReturnsError(t *testing.T) {
+	defer internalregistry.ClearMonitoringClient()
+	client := fakemonitoring.NewClient("fake-client")
+	if err := internalregistry.RegisterMonitoringClient(client); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+
+	km := keyset.NewManager()
+	keyID1, err := km.Add(jwt.ES256Template())
+	if err != nil {
+		t.Fatalf("km.Add() err = %v, want nil", err)
+	}
+	if err := km.SetPrimary(keyID1); err != nil {
+		t.Fatalf("km.SetPrimary() err = %v, want nil", err)
+	}
+	if _, err := km.Add(jwt.ES256Template()); err != nil {
+		t.Fatalf("km.Add() second key err = %v, want nil", err)
+	}
+	kh, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+	signer, err := jwt.NewSigner(kh)
+	if err != nil {
+		t.Fatalf("jwt.NewSigner() err = %v, want nil", err)
+	}
+	pubKH, err := kh.Public()
+	if err != nil {
+		t.Fatalf("kh.Public() err = %v, want nil", err)
+	}
+	buff := &bytes.Buffer{}
+	if err := insecurecleartextkeyset.Write(pubKH, keyset.NewBinaryWriter(buff)); err != nil {
+		t.Fatalf("insecurecleartextkeyset.Write() err = %v, want nil", err)
+	}
+	monitoredPubKH, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(buff), keyset.WithAnnotations(map[string]string{"foo": "bar"}))
+	if err != nil {
+		t.Fatalf("insecurecleartextkeyset.Read() err = %v, want nil", err)
+	}
+	verifier, err := jwt.NewVerifier(monitoredPubKH)
+	if err != nil {
+		t.Fatalf("jwt.NewVerifier() err = %v, want nil", err)
+	}
+	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{WithoutExpiration: true})
+	if err != nil {
+		t.Fatalf("jwt.NewRawJWT() err = %v, want nil", err)
+	}
+	token, err := signer.SignAndEncode(rawJWT)
+	if err != nil {
+		t.Fatalf("signer.SignAndEncode() err = %v, want nil", err)
+	}
+
+	verified, err := verifier.VerifyAndDecode(token, nil)
+	if err == nil {
+		t.Errorf("verifier.VerifyAndDecode(token, nil) err = nil, want error")
+	}
+	if verified != nil {
+		t.Errorf("verifier.VerifyAndDecode(token, nil) verified = %v, want nil", verified)
+	}
+	if got := len(client.Failures()); got != 1 {
+		t.Errorf("len(client.Failures()) = %d, want 1", got)
+	}
+	if got := len(client.Events()); got != 0 {
+		t.Errorf("len(client.Events()) = %d, want 0", got)
+	}
+}

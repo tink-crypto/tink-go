@@ -214,8 +214,14 @@ func validateHeader(header *spb.Struct, algorithm string, tinkKID, customKID *st
 	if tinkKID != nil {
 		return validateKIDInHeader(fields, tinkKID)
 	}
-	if hasKID && customKID != nil {
-		return validateKIDInHeader(fields, customKID)
+	if hasKID {
+		if customKID != nil {
+			return validateKIDInHeader(fields, customKID)
+		}
+		// Per RFC 7515 Section 4.1.4, if "kid" is present it must be a string even when ignored.
+		if _, err := headerStringField(fields, "kid"); err != nil {
+			return err
+		}
 	}
 	return nil
 }
