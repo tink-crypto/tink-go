@@ -356,3 +356,31 @@ func TestNewVerifierWithNilTinkVerifierFails(t *testing.T) {
 		t.Errorf("newVerifierWithKID(nil, 'ES256', nil) err = nil, want error")
 	}
 }
+
+type recordingVerifier struct {
+	verifyCalls int
+}
+
+func (r *recordingVerifier) Verify(signature, data []byte) error {
+	r.verifyCalls++
+	return nil
+}
+
+func TestVerifyAndDecodeWithKIDNilValidatorRejectsBeforeCrypto(t *testing.T) {
+	rec := &recordingVerifier{}
+	v, err := newVerifierWithKID(rec, "ES256", nil)
+	if err != nil {
+		t.Fatalf("newVerifierWithKID() err = %v, want nil", err)
+	}
+	token := "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	verified, err := v.VerifyAndDecodeWithKID(token, nil, nil)
+	if err == nil {
+		t.Errorf("VerifyAndDecodeWithKID(token, nil, nil) err = nil, want error")
+	}
+	if verified != nil {
+		t.Errorf("VerifyAndDecodeWithKID(token, nil, nil) verified = %v, want nil", verified)
+	}
+	if rec.verifyCalls != 0 {
+		t.Errorf("Verify called %d times, want 0", rec.verifyCalls)
+	}
+}

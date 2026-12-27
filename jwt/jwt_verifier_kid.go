@@ -40,6 +40,9 @@ func newVerifierWithKID(tv tink.Verifier, algorithm string, customKID *string) (
 // VerifyAndDecodeWithKID verifies a digital signature in a compact serialized JWT.
 // It then validates the token, and returns a VerifiedJWT or an error.
 func (v *verifierWithKID) VerifyAndDecodeWithKID(compact string, validator *Validator, kid *string) (*VerifiedJWT, error) {
+	if validator == nil {
+		return nil, fmt.Errorf("validator can't be nil")
+	}
 	sig, content, err := splitSignedCompact(compact)
 	if err != nil {
 		return nil, errJwtVerification

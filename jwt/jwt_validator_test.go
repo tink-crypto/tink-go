@@ -15,6 +15,7 @@
 package jwt_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -529,5 +530,175 @@ func TestValidationSuccess(t *testing.T) {
 				t.Errorf("validator.Validate(%v) err = %v, want nil", token, err)
 			}
 		})
+	}
+}
+
+func TestNewValidatorRejectsNegativeAndExcessiveClockSkew(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		clockSkew time.Duration
+	}{
+		{name: "minus 1ns", clockSkew: -time.Nanosecond},
+		{name: "minus 1m", clockSkew: -time.Minute},
+		{name: "MinInt64 overflow", clockSkew: time.Duration(math.MinInt64)},
+		{name: "10m plus 1ns", clockSkew: 10*time.Minute + time.Nanosecond},
+		{name: "11m", clockSkew: 11 * time.Minute},
+		{name: "MaxInt64", clockSkew: time.Duration(math.MaxInt64)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := jwt.NewValidator(&jwt.ValidatorOpts{ClockSkew: tc.clockSkew}); err == nil {
+				t.Errorf("NewValidator(ClockSkew=%v) err = nil, want error", tc.clockSkew)
+			}
+		})
+	}
+}
+
+func TestNewValidatorAcceptsBoundaryClockSkew(t *testing.T) {
+	for _, skew := range []time.Duration{0, time.Nanosecond, 10 * time.Minute} {
+		if _, err := jwt.NewValidator(&jwt.ValidatorOpts{ClockSkew: skew}); err != nil {
+			t.Errorf("NewValidator(ClockSkew=%v) err = %v, want nil", skew, err)
+		}
+	}
+
+	now := time.Unix(10000, 0)
+	validator, err := jwt.NewValidator(&jwt.ValidatorOpts{
+		FixedNow:              now,
+		ClockSkew:             10 * time.Minute,
+		ExpectIssuedInThePast: true,
+	})
+	if err != nil {
+		t.Fatalf("NewValidator() err = %v, want nil", err)
+	}
+
+	// Exactly within 10m skew: exp = now - 10m + 1s, nbf = now + 10m, iat = now + 10m.
+	validToken, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+		ExpiresAt: refTime(now.Add(-10*time.Minute + time.Second).Unix()),
+		NotBefore: refTime(now.Add(10 * time.Minute).Unix()),
+		IssuedAt:  refTime(now.Add(10 * time.Minute).Unix()),
+	})
+	if err != nil {
+		t.Fatalf("NewRawJWT() err = %v, want nil", err)
+	}
+	if err := validator.Validate(validToken); err != nil {
+		t.Errorf("validator.Validate(validToken at 10m boundary) err = %v, want nil", err)
+	}
+
+	// Just outside 10m skew: exp = now - 10m (must be strictly after now - skew).
+	expiredToken, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+		ExpiresAt: refTime(now.Add(-10 * time.Minute).Unix()),
+		IssuedAt:  refTime(now.Unix()),
+	})
+	if err != nil {
+		t.Fatalf("NewRawJWT() err = %v, want nil", err)
+	}
+	if err := validator.Validate(expiredToken); !jwt.IsExpirationErr(err) {
+		t.Errorf("validator.Validate(expiredToken at -10m boundary) err = %v, want expiration error", err)
+	}
+}
+
+func TestNewValidatorDoesNotMutateOrAliasOpts(t *testing.T) {
+	t.Run("preferred ExpectedAudience", func(t *testing.T) {
+		typ := "JWT"
+		iss := "trusted-issuer"
+		aud := "trusted-audience"
+		opts := &jwt.ValidatorOpts{
+			ExpectedTypeHeader:     &typ,
+			ExpectedIssuer:         &iss,
+			ExpectedAudience:       &aud,
+			AllowMissingExpiration: true,
+		}
+		validator, err := jwt.NewValidator(opts)
+		if err != nil {
+			t.Fatalf("NewValidator() err = %v, want nil", err)
+		}
+
+		// Mutating caller-owned strings after construction must not alter validator policy.
+		typ = "OTHER"
+		iss = "evil-issuer"
+		aud = "evil-audience"
+
+		trustedToken, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+			TypeHeader:        refString("JWT"),
+			Issuer:            refString("trusted-issuer"),
+			Audience:          refString("trusted-audience"),
+			WithoutExpiration: true,
+		})
+		if err != nil {
+			t.Fatalf("NewRawJWT() err = %v, want nil", err)
+		}
+		if err := validator.Validate(trustedToken); err != nil {
+			t.Errorf("validator.Validate(trustedToken) err = %v, want nil after mutating caller opts", err)
+		}
+
+		evilToken, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+			TypeHeader:        refString("OTHER"),
+			Issuer:            refString("evil-issuer"),
+			Audience:          refString("evil-audience"),
+			WithoutExpiration: true,
+		})
+		if err != nil {
+			t.Fatalf("NewRawJWT() err = %v, want nil", err)
+		}
+		if err := validator.Validate(evilToken); err == nil {
+			t.Errorf("validator.Validate(evilToken) err = nil, want error after mutating caller opts")
+		}
+	})
+
+	t.Run("deprecated ExpectedAudiences", func(t *testing.T) {
+		aud := "trusted-audience"
+		opts := &jwt.ValidatorOpts{
+			ExpectedAudiences:      &aud,
+			AllowMissingExpiration: true,
+		}
+		validator, err := jwt.NewValidator(opts)
+		if err != nil {
+			t.Fatalf("NewValidator() err = %v, want nil", err)
+		}
+		if opts.ExpectedAudiences == nil || *opts.ExpectedAudiences != "trusted-audience" {
+			t.Errorf("NewValidator() mutated opts.ExpectedAudiences to %v", opts.ExpectedAudiences)
+		}
+		if opts.ExpectedAudience != nil {
+			t.Errorf("NewValidator() mutated opts.ExpectedAudience to %v, want nil", opts.ExpectedAudience)
+		}
+
+		aud = "evil-audience"
+		trustedToken, err := jwt.NewRawJWT(&jwt.RawJWTOptions{
+			Audience:          refString("trusted-audience"),
+			WithoutExpiration: true,
+		})
+		if err != nil {
+			t.Fatalf("NewRawJWT() err = %v, want nil", err)
+		}
+		if err := validator.Validate(trustedToken); err != nil {
+			t.Errorf("validator.Validate(trustedToken) err = %v, want nil after mutating caller opts", err)
+		}
+	})
+
+	t.Run("constructor failure does not mutate deprecated ExpectedAudiences", func(t *testing.T) {
+		aud := "trusted-audience"
+		opts := &jwt.ValidatorOpts{
+			ExpectedAudiences: &aud,
+			IgnoreAudiences:   true,
+		}
+		if _, err := jwt.NewValidator(opts); err == nil {
+			t.Fatalf("NewValidator() err = nil, want error")
+		}
+		if opts.ExpectedAudiences == nil || *opts.ExpectedAudiences != "trusted-audience" {
+			t.Errorf("NewValidator() mutated opts.ExpectedAudiences to %v on failure", opts.ExpectedAudiences)
+		}
+		if opts.ExpectedAudience != nil {
+			t.Errorf("NewValidator() mutated opts.ExpectedAudience to %v on failure, want nil", opts.ExpectedAudience)
+		}
+	})
+}
+
+func TestNilValidatorValidateReturnsError(t *testing.T) {
+	token, err := jwt.NewRawJWT(&jwt.RawJWTOptions{WithoutExpiration: true})
+	if err != nil {
+		t.Fatalf("NewRawJWT() err = %v, want nil", err)
+	}
+	var v *jwt.Validator
+	if err := v.Validate(token); err == nil {
+		t.Errorf("(*jwt.Validator)(nil).Validate() err = nil, want error")
 	}
 }

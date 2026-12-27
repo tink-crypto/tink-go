@@ -110,6 +110,10 @@ func (w *wrappedJWTMAC) ComputeMACAndEncode(token *RawJWT) (string, error) {
 }
 
 func (w *wrappedJWTMAC) VerifyMACAndDecode(compact string, validator *Validator) (*VerifiedJWT, error) {
+	if validator == nil {
+		w.verifyLogger.LogFailure()
+		return nil, fmt.Errorf("validator can't be nil")
+	}
 	var interestingErr error
 	for _, macWithKeyID := range w.macs {
 		mac, keyID := macWithKeyID.mac, macWithKeyID.keyID

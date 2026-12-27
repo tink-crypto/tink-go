@@ -793,3 +793,63 @@ func mustPrimaryKeyID(t *testing.T, kh *keyset.Handle) uint32 {
 	}
 	return primary.KeyID()
 }
+
+func TestVerifyMACAndDecodeNilValidatorReturnsError(t *testing.T) {
+	defer internalregistry.ClearMonitoringClient()
+	client := fakemonitoring.NewClient("fake-client")
+	if err := internalregistry.RegisterMonitoringClient(client); err != nil {
+		t.Fatalf("internalregistry.RegisterMonitoringClient() err = %v, want nil", err)
+	}
+
+	km := keyset.NewManager()
+	keyID1, err := km.Add(jwt.HS256Template())
+	if err != nil {
+		t.Fatalf("km.Add() err = %v, want nil", err)
+	}
+	if err := km.SetPrimary(keyID1); err != nil {
+		t.Fatalf("km.SetPrimary() err = %v, want nil", err)
+	}
+	if _, err := km.Add(jwt.HS256Template()); err != nil {
+		t.Fatalf("km.Add() second key err = %v, want nil", err)
+	}
+	kh, err := km.Handle()
+	if err != nil {
+		t.Fatalf("km.Handle() err = %v, want nil", err)
+	}
+	buff := &bytes.Buffer{}
+	if err := insecurecleartextkeyset.Write(kh, keyset.NewBinaryWriter(buff)); err != nil {
+		t.Fatalf("insecurecleartextkeyset.Write() err = %v, want nil", err)
+	}
+	mh, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(buff), keyset.WithAnnotations(map[string]string{"foo": "bar"}))
+	if err != nil {
+		t.Fatalf("insecurecleartextkeyset.Read() err = %v, want nil", err)
+	}
+
+	p, err := jwt.NewMAC(mh)
+	if err != nil {
+		t.Fatalf("jwt.NewMAC() err = %v, want nil", err)
+	}
+	rawJWT, err := jwt.NewRawJWT(&jwt.RawJWTOptions{WithoutExpiration: true})
+	if err != nil {
+		t.Fatalf("jwt.NewRawJWT() err = %v, want nil", err)
+	}
+	token, err := p.ComputeMACAndEncode(rawJWT)
+	if err != nil {
+		t.Fatalf("p.ComputeMACAndEncode() err = %v, want nil", err)
+	}
+
+	verified, err := p.VerifyMACAndDecode(token, nil)
+	if err == nil {
+		t.Errorf("p.VerifyMACAndDecode(token, nil) err = nil, want error")
+	}
+	if verified != nil {
+		t.Errorf("p.VerifyMACAndDecode(token, nil) verified = %v, want nil", verified)
+	}
+	if got := len(client.Failures()); got != 1 {
+		t.Errorf("len(client.Failures()) = %d, want 1", got)
+	}
+	// Only the ComputeMACAndEncode event should be recorded; zero verify events.
+	if got := len(client.Events()); got != 1 {
+		t.Errorf("len(client.Events()) = %d, want 1", got)
+	}
+}

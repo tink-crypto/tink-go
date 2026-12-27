@@ -85,6 +85,10 @@ type wrappedVerifier struct {
 var _ Verifier = (*wrappedVerifier)(nil)
 
 func (w *wrappedVerifier) VerifyAndDecode(compact string, validator *Validator) (*VerifiedJWT, error) {
+	if validator == nil {
+		w.logger.LogFailure()
+		return nil, fmt.Errorf("validator can't be nil")
+	}
 	var interestingErr error
 	for _, verifierWithKeyID := range w.verifiers {
 		verifier, keyID := verifierWithKeyID.verifier, verifierWithKeyID.keyID
