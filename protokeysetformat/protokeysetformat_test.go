@@ -36,7 +36,9 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/mac"
 	"github.com/tink-crypto/tink-go/v2/monitoring"
+	"github.com/tink-crypto/tink-go/v2/prf"
 	"github.com/tink-crypto/tink-go/v2/protokeysetformat"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/testing/fakemonitoring"
@@ -1336,5 +1338,50 @@ func TestSerializeEncrypted_TestVector(t *testing.T) {
 	}
 	if diff := cmp.Diff(wantBytes, got); diff != "" {
 		t.Errorf("protokeysetformat.SerializeEncrypted() diff (-want +got):\n%s", diff)
+	}
+}
+
+func TestParseWithoutSecret_RejectsSpoofedKeyMaterialType(t *testing.T) {
+	regCfg := &registryconfig.RegistryConfig{}
+	templates := []struct {
+		name     string
+		template *tinkpb.KeyTemplate
+	}{
+		{name: "hmac", template: mac.HMACSHA256Tag256KeyTemplate()},
+		{name: "aescmac", template: mac.AESCMACTag128KeyTemplate()},
+		{name: "aescmacprf", template: prf.AESCMACPRFKeyTemplate()},
+		{name: "hkdfprf", template: prf.HKDFSHA256PRFKeyTemplate()},
+		{name: "hmacprf", template: prf.HMACSHA256PRFKeyTemplate()},
+	}
+	spoofedMaterialTypes := []tinkpb.KeyData_KeyMaterialType{
+		tinkpb.KeyData_ASYMMETRIC_PUBLIC,
+		tinkpb.KeyData_REMOTE,
+	}
+
+	for _, tmpl := range templates {
+		handle, err := keyset.NewHandle(tmpl.template)
+		if err != nil {
+			t.Fatalf("keyset.NewHandle(%s) err = %v, want nil", tmpl.name, err)
+		}
+		serialized, err := protokeysetformat.Serialize(handle, regCfg, insecuresecretdataaccess.Token{})
+		if err != nil {
+			t.Fatalf("protokeysetformat.Serialize(%s) err = %v, want nil", tmpl.name, err)
+		}
+		for _, spoofed := range spoofedMaterialTypes {
+			t.Run(fmt.Sprintf("%s_spoofed_as_%s", tmpl.name, spoofed), func(t *testing.T) {
+				ks := &tinkpb.Keyset{}
+				if err := proto.Unmarshal(serialized, ks); err != nil {
+					t.Fatalf("proto.Unmarshal() err = %v, want nil", err)
+				}
+				ks.Key[0].KeyData.KeyMaterialType = spoofed
+				tampered := mustMarshalKeyset(t, ks)
+				if _, err := protokeysetformat.ParseWithoutSecret(tampered, regCfg); err == nil {
+					t.Errorf("protokeysetformat.ParseWithoutSecret(%s spoofed as %s) err = nil, want error", tmpl.name, spoofed)
+				}
+				if _, err := keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewReader(tampered))); err == nil {
+					t.Errorf("keyset.ReadWithNoSecrets(%s spoofed as %s) err = nil, want error", tmpl.name, spoofed)
+				}
+			})
+		}
 	}
 }
