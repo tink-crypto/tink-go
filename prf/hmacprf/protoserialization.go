@@ -117,8 +117,14 @@ func (s *keyParser) ParseKey(keySerialization *protoserialization.KeySerializati
 	if keySerialization.OutputPrefixType() != tinkpb.OutputPrefixType_RAW {
 		return nil, fmt.Errorf("unsupported output prefix type: %v", keySerialization.OutputPrefixType())
 	}
-	// Do not check key material type for compatibility with other Tink implementations.
-	// TODO - b/403459737: Consider adding the check.
+	// Reject key material types that claim this symmetric key is public or
+	// remote. Such a label would let the key pass the no-secret keyset check
+	// in keyset.NewHandleWithNoSecrets. UNKNOWN_KEYMATERIAL is still accepted
+	// for compatibility with other Tink implementations.
+	switch keyData.GetKeyMaterialType() {
+	case tinkpb.KeyData_ASYMMETRIC_PUBLIC, tinkpb.KeyData_ASYMMETRIC_PRIVATE, tinkpb.KeyData_REMOTE:
+		return nil, fmt.Errorf("invalid key material type: got %v, want %v", keyData.GetKeyMaterialType(), tinkpb.KeyData_SYMMETRIC)
+	}
 	protoKey := new(hmacprfpb.HmacPrfKey)
 	if err := proto.Unmarshal(keyData.GetValue(), protoKey); err != nil {
 		return nil, err
