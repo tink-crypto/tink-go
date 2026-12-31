@@ -38,7 +38,9 @@ import (
 	"github.com/tink-crypto/tink-go/v2/internal/registryconfig"
 	"github.com/tink-crypto/tink-go/v2/key"
 	"github.com/tink-crypto/tink-go/v2/keyset"
+	"github.com/tink-crypto/tink-go/v2/mac"
 	"github.com/tink-crypto/tink-go/v2/monitoring"
+	"github.com/tink-crypto/tink-go/v2/prf"
 	"github.com/tink-crypto/tink-go/v2/secretdata"
 	"github.com/tink-crypto/tink-go/v2/testing/fakekms"
 	"github.com/tink-crypto/tink-go/v2/testing/fakemonitoring"
@@ -918,6 +920,43 @@ func TestReadWithNoSecretsFailsWithPrivateKey(t *testing.T) {
 	_, err = keyset.ReadWithNoSecrets(keyset.NewBinaryReader(bytes.NewBuffer(serialized)))
 	if err == nil {
 		t.Error("keyset.ReadWithNoSecrets() = nil, want error")
+	}
+}
+
+func TestNewHandleWithNoSecretsFailsWithRelabeledSymmetricKey(t *testing.T) {
+	templates := map[string]*tinkpb.KeyTemplate{
+		"HMAC":         mac.HMACSHA256Tag128KeyTemplate(),
+		"AES-CMAC":     mac.AESCMACTag128KeyTemplate(),
+		"HMAC PRF":     prf.HMACSHA256PRFKeyTemplate(),
+		"HKDF PRF":     prf.HKDFSHA256PRFKeyTemplate(),
+		"AES-CMAC PRF": prf.AESCMACPRFKeyTemplate(),
+	}
+	for name, template := range templates {
+		handle, err := keyset.NewHandle(template)
+		if err != nil {
+			t.Fatalf("%s: keyset.NewHandle() err = %v, want nil", name, err)
+		}
+		for _, materialType := range []tinkpb.KeyData_KeyMaterialType{
+			tinkpb.KeyData_ASYMMETRIC_PUBLIC,
+			tinkpb.KeyData_REMOTE,
+		} {
+			ks := testkeyset.KeysetMaterial(handle)
+			ks.Key[0].KeyData.KeyMaterialType = materialType
+			if _, err := keyset.NewHandleWithNoSecrets(ks); err == nil {
+				t.Errorf("%s with material type %v: NewHandleWithNoSecrets() err = nil, want error", name, materialType)
+			}
+		}
+		// UNKNOWN_KEYMATERIAL stays accepted on the cleartext path for
+		// compatibility with other Tink implementations.
+		ks := testkeyset.KeysetMaterial(handle)
+		ks.Key[0].KeyData.KeyMaterialType = tinkpb.KeyData_UNKNOWN_KEYMATERIAL
+		serialized, err := proto.Marshal(ks)
+		if err != nil {
+			t.Fatalf("%s: proto.Marshal() err = %v, want nil", name, err)
+		}
+		if _, err := insecurecleartextkeyset.Read(keyset.NewBinaryReader(bytes.NewBuffer(serialized))); err != nil {
+			t.Errorf("%s with UNKNOWN_KEYMATERIAL: insecurecleartextkeyset.Read() err = %v, want nil", name, err)
+		}
 	}
 }
 
